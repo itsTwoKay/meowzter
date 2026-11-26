@@ -360,8 +360,10 @@ struct RootsReq {
 }
 async fn set_roots(State(app): S, Json(r): Json<RootsReq>) -> Response {
     let mut roots = vec![];
+    // (v29) a folder already in the list whose drive is out right now can stay in it
+    let had = app.store.lock().user.roots.clone();
     for p in r.roots.iter().map(|s| s.trim()).filter(|s| !s.is_empty()) {
-        if !Path::new(p).is_dir() {
+        if !Path::new(p).is_dir() && !had.iter().any(|h| h == p) {
             return err(StatusCode::BAD_REQUEST, format!("Folder not found: {p}"));
         }
         roots.push(p.to_string());

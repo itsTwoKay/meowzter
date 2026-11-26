@@ -250,11 +250,11 @@ function pumpColors() {
 function pumpColorsNow() {
   while (colorBusy < 2 && colorQ.length) {
     const a = colorQ.shift(); colorBusy++;
+    const k = colorKey(a); // (the picture being sampled now, even if the cover changes meanwhile)
     const done = (src) => {
       let res = { v: 2, c: '#c9cfe6', t: '#1b1640', hue: 230, sat: .2, lum: .8, bh: 230, bs: .1, bl: .5 };
       try { if (src && (src.width || src.naturalWidth)) res = sampleColor(src); } catch { /* tainted or broken */ }
       src?.close?.();
-      const k = colorKey(a);
       S.colors[k] = res; saveColors();
       (colorWaiters.get(k) || []).forEach((f) => f(res)); colorWaiters.delete(k);
       colorBusy--; pumpColors();
@@ -679,6 +679,7 @@ $('#side').addEventListener('click', (e) => {
   if (kind === 'friend') { if (SlskTab.on) SlskTab.hide(); if (TagTab.on) TagTab.hide(); return Tabs.open({ source: { kind: 'friend', id: b.dataset.id }, view: 'grid' }); }
   if (kind === 'shared') return Buddies.open(b.dataset.id);
   if (kind === 'liked') { if (S.source.kind === 'library') Tabs.cur.libView = S.view; return Tabs.go({ source: { kind: 'liked' }, view: 'songs' }); }
+  if (kind === 'tidy') Tidy.walk = null; // (v29) Tidy up opens on its overview
   if (['releases', 'year', 'tidy'].includes(kind)) { if (SlskTab.on) SlskTab.hide(); if (TagTab.on) TagTab.hide(); if (Stage.open) Stage.hide(); if (S.source.kind === 'library') Tabs.cur.libView = S.view; return Tabs.go({ source: { kind }, view: 'songs' }); }
   if (kind === 'library') {
     let view = S.source.kind === 'library' ? S.view : (Tabs.cur.libView || 'grid');
@@ -2320,7 +2321,7 @@ function drawSongRows(force) {
     const t = S.songs[i];
     const now = np ? t._pos === P.idx : t.id === cur;
     const al = art ? S.albumById.get(t.album_id) : null, cu = al && coverUrl(al, true);
-    html += `<div class="song${i % 2 ? ' odd' : ''}${S.selected.has(i) ? ' sel' : ''}${now ? ' now' : ''}" data-i="${i}" draggable="true" style="top:${i * RH}px">
+    html += `<div class="song${i % 2 ? ' odd' : ''}${S.selected.has(i) ? ' sel' : ''}${now ? ' now' : ''}${t.off ? ' off' : ''}" data-i="${i}" draggable="true" style="top:${i * RH}px">
       ${art ? `<span class="thumb"${cu ? '' : ` style="background:${esc(fallbackArt(al))}"`}>${cu ? `<img src="${cu}" alt="" loading="lazy" decoding="async" draggable="false">` : ''}${now ? WAVE : ''}</span>` : `<span>${now ? WAVE : ''}</span>`}
       <span class="num">${S.source.kind === 'playlist' || np ? i + 1 : t.track ?? ''}</span>
       ${art ? `<span class="tt2"><b>${esc(t.title)}</b><small>${artistLinks(t.artist)}</small></span><span></span>` : `<span>${esc(t.title)}</span><span>${artistLinks(t.artist)}</span>`}<span class="c-album">${esc(t.album)}</span>

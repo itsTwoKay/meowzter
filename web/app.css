@@ -3094,7 +3094,7 @@ body.link-over::after { content: 'Drop the link to open it'; position: fixed; in
 .tile.off .tile-art img, .tile.off .tile-art .tile-img { opacity: .28 !important; }
 .tile.off .tile-art::after { content: ''; position: absolute; inset: 0; border: 2px solid #f5c400; pointer-events: none; z-index: 4; }
 .tile.off .tile-title, .tile.off .tile-sub { opacity: .6; }
-.tl-row.off, .song-row.off { opacity: .45; }
+.tl-row.off, .songs-body .song.off { opacity: .45; }
 /* ---- v29: the open album's cover fades in over a quiet box when it wasn't decoded yet */
 .fs-cover { background-color: rgba(255, 255, 255, .06); }
 .fs-cover img { transition: opacity .28s cubic-bezier(.16, 1, .3, 1); }

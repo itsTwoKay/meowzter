@@ -132,6 +132,7 @@ const Tidy = {
     w.ids = w.ids.filter((id) => S.albumById.has(id));
     if (!w.ids.length) {
       main.innerHTML = headerHtml('Tidy up', '') + `<div class="tw"><p class="muted">Nothing left to tidy.</p><button class="bubble" data-tw="done">Back</button></div>`;
+      main.onclick = (e) => { if (e.target.closest('[data-tw="done"]')) { this.walk = null; renderMain(true); } };
       return;
     }
     w.i = clamp(w.i, 0, w.ids.length - 1);

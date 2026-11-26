@@ -42,7 +42,11 @@ const Q = {
       <span class="t">${fmt(t.duration)}</span>${now ? '' : `<button class="x" data-rm="${qi}" aria-label="Remove from queue" title="Remove">${icon('x')}</button>`}</div>`;
   },
   /** What the list shows depends on: which songs, in what order, where we are, the selection. */
-  sig() { return `${P.idx}|${P.soft}|${P.softName || ''}|${P.queue.length}|${P.queue.join(',')}|${[...this.sel].join(',')}`; },
+  sig() {
+    // (also what the rows show: a streamed song's length or title arriving, a cover changing)
+    const shown = P.queue.slice(Math.max(0, P.idx), P.idx + 52).map((id) => { const t = S.tracks[id]; if (!t) return '-'; const a = t.album_id && S.albumById.get(t.album_id); return `${Math.round(t.duration || 0)}:${t.title}:${t.album_id || ''}:${a?.art_v || ''}:${a?.has_art ? 1 : 0}`; }).join('|');
+    return `${P.idx}|${P.soft}|${P.softName || ''}|${P.queue.length}|${P.queue.join(',')}|${[...this.sel].join(',')}|${shown}`;
+  },
   render(opts) {
     if (!(this.open || this.peek) || DnD.active) return;
     // (v29) play / pause / buffering don't change the list: nothing to redraw

@@ -517,13 +517,15 @@ const loader = new THREE.TextureLoader();
 /** Covers are decoded off the main thread (createImageBitmap), so flipping through CDs never stutters
     while a new cover loads. Falls back to a plain image load where that isn't available. */
 /** (v29) A cover for an album whose drive isn't plugged in: see-through, with a yellow edge. */
-function offCover(t, flipped) {
+function offCover(t) {
   const img = t.image, W = 256, cv = document.createElement('canvas'); cv.width = cv.height = W;
   const g = cv.getContext('2d');
   try { g.globalAlpha = 0.28; g.drawImage(img, 0, 0, W, W); } catch { /* no picture: just the edge */ }
   g.globalAlpha = 1; g.strokeStyle = '#f5c400'; g.lineWidth = 6; g.strokeRect(3, 3, W - 6, W - 6);
   t.dispose?.();
-  const out = new THREE.CanvasTexture(cv); out.colorSpace = THREE.SRGBColorSpace; out.flipY = !flipped;
+  // drawn the way the picture came, so it keeps that texture's orientation (a pre-flipped bitmap or not)
+  const flipY = t.flipY !== false;
+  const out = new THREE.CanvasTexture(cv); out.colorSpace = THREE.SRGBColorSpace; out.flipY = flipY;
   return out;
 }
 export async function loadArt(url, anisotropy = 8) {
@@ -1004,7 +1006,13 @@ export class CrateScene {
     this.kick();
   }
   /** (v29) How close the camera sits (1 = usual; smaller shows more rows and columns); glides there. */
-  setZoom(z, snap) { if (snap) this.zoom.snap(z); else this.zoom.t = z; this.kick(); }
+  setZoom(z, snap) { if (snap) { this.zoom.snap(z); this.applyZoom(); this.onLayout?.(); } else this.zoom.t = z; this.kick(); }
+  /** Put the camera where the zoom says (further back and a little up when zoomed out). */
+  applyZoom() {
+    const zv = Math.max(0.3, this.zoom.v);
+    this.camera.position.z = 560 / zv; this.camera.position.y = 10 + (1 / zv - 1) * 120; this.camera.updateMatrixWorld();
+    return zv;
+  }
   /** rows: [{ label, items: [{ id, title, artist, art, color }] }] */
   setRows(rows, r = 0, c = 0) {
     this.rows = rows;
@@ -1046,15 +1054,15 @@ export class CrateScene {
 
   texture(item) {
     // (v29) an album on a drive that isn't plugged in has its own (faded, yellow-edged) picture
-    const key = item.off ? item.id + ':off' : item.id, dress = (t, flipped) => (item.off ? offCover(t, flipped) : t);
+    const key = item.off ? item.id + ':off' : item.id, dress = (t) => (item.off ? offCover(t) : t);
     if (this.tex.has(key)) { const t = this.tex.get(key); this.tex.delete(key); this.tex.set(key, t); return t; }
-    if (!item.art) { const t = dress(placeholderCover(item, 256), false); this.tex.set(key, t); return t; }
+    if (!item.art) { const t = dress(placeholderCover(item, 256)); this.tex.set(key, t); return t; }
     if (!this.loadingTex.has(key)) {
       this.loadingTex.add(key);
       loadArt(item.art, 4).then((t) => {
         this.loadingTex.delete(key);
         if (!this.alive) { t?.dispose(); return; }
-        this.tex.set(key, t ? dress(t, true) : dress(placeholderCover(item, 256), false));
+        this.tex.set(key, t ? dress(t) : dress(placeholderCover(item, 256)));
         const inUse = new Set(this.pool.map((c) => c.boundTex));
         for (const [k, old] of this.tex) { if (this.tex.size <= (this.texCap || 90)) break; if (!inUse.has(old)) { this.tex.delete(k); old.dispose(); } }
         this.kick();
@@ -1075,9 +1083,10 @@ export class CrateScene {
     for (const s of this.cols) if (!this.dragging || s !== this.cols[this.rowIndex]) { s.step(dt / 2); s.step(dt / 2); }
     this.tilt.x.step(dt); this.tilt.y.step(dt);
     const rp = this.row.v, R = this.rows.length;
+    const zMoving = !this.zoom.settled;
     this.zoom.step(dt);
-    const zv = Math.max(0.3, this.zoom.v), up = 1.35 + (1 / zv - 1) * 1.2;
-    this.camera.position.z = 560 / zv; this.camera.position.y = 10 + (1 / zv - 1) * 120;
+    const zv = this.applyZoom(), up = 1.35 + (1 / zv - 1) * 1.2;
+    if (zMoving) this.onLayout?.(); // the floor line (and its fade) moves with the camera
     let uploads = 0, busyUpload = false;
     // which (row, column) slots are on screen
     const want = [];

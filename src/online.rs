@@ -161,7 +161,7 @@ pub fn init(dir: PathBuf) {
     let conn = std::fs::read(dir.join("connections.json")).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
     let lib = std::fs::read(dir.join("spotify_library.json")).ok().and_then(|b| serde_json::from_slice(&b).ok());
     let _ = std::fs::create_dir_all(dir.join("spotify").join("covers"));
-    let _ = std::fs::create_dir_all(dir.join("slsk-art"));
+    let _ = std::fs::create_dir_all(dir.join("slsk-art2"));
     let _ = ON.set(Online { dir, conn: Mutex::new(conn), pkce: Mutex::default(), sync: Mutex::default(), lib: RwLock::new(lib), art_tried: Mutex::default() });
 }
 

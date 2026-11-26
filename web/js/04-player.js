@@ -84,8 +84,10 @@ const P = {
     // you were going); none left, and it just says so in the player bar
     if (S.tracks[this.queue[i]]?.off) {
       const dir = i < this.idx ? -1 : 1;
-      let j = i; while (j >= 0 && j < this.queue.length && S.tracks[this.queue[j]]?.off) j += dir;
-      if (j < 0 || j >= this.queue.length) { $('#npTech').textContent = 'That drive isn\u2019t plugged in'; return; }
+      const n = this.queue.length, wrap = this.repeat === 'all';
+      let j = i, k = 0;
+      while (k++ < n && S.tracks[this.queue[j]]?.off) { j += dir; if (wrap) j = (j + n) % n; else if (j < 0 || j >= n) break; }
+      if (j < 0 || j >= n || S.tracks[this.queue[j]]?.off) { $('#npTech').textContent = 'That drive isn\u2019t plugged in'; return; }
       i = j;
     }
     const nx = Gapless.next;
@@ -611,7 +613,7 @@ const Gapless = {
     let n = P.idx + 1;
     if (n >= P.queue.length) { if (P.repeat === 'all') n = 0; else return; }
     const id = P.queue[n], t = S.tracks[id];
-    if (!t || (P.sleepMode === 'album' && t.album_id !== cur.album_id)) return;
+    if (!t || t.off || (P.sleepMode === 'album' && t.album_id !== cur.album_id)) return;
     if (t.lazy && !t.url) { Stream.resolve(t); return; }
     if (this.next && (this.next.id !== id || this.next.idx !== n)) this.cancel();
     if (!this.next) this.prepare(id, n, t);

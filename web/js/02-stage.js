@@ -105,7 +105,8 @@ const Stage = {
   coverChanged(a) {
     if (!this.open || !a || this.album?.id !== a.id) return;
     this.album = a;
-    this.gl?.swap?.(this.caseData(a), coverUrl(a, FLAT ? 'large' : false), 0, FLAT ? coverUrl(a, true) : null);
+    // (flat: a straight cross-fade; the 3D case turns to its new cover, as it needs a direction)
+    this.gl?.swap?.(this.caseData(a), coverUrl(a, FLAT ? 'large' : false), FLAT ? 0 : 1, FLAT ? coverUrl(a, true) : null);
     Backdrop.id = null; Backdrop.set(a);
     Tint.apply();
   },
