@@ -1,4 +1,4 @@
-//! CD Shelf's local server: library scanning, streaming, tags, lookups, settings — and the embedded UI.
+//! Meowzter's local server: library scanning, streaming, tags, lookups, settings — and the embedded UI.
 //! Both front ends use it: `cdshelf` (opens in your browser) and `cdshelf-desktop` (its own window).
 
 use crate::{library, lookup, online, store, tags};
@@ -121,7 +121,7 @@ async fn backup_export(State(app): S) -> Response {
     let st = app.store.lock();
     let stamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
     let body = json!({
-        "app": "CD Shelf",
+        "app": "Meowzter",
         "kind": "backup",
         "version": 1,
         "exported": stamp,
@@ -132,15 +132,15 @@ async fn backup_export(State(app): S) -> Response {
     (
         [
             (header::CONTENT_TYPE, "application/json".to_string()),
-            (header::CONTENT_DISPOSITION, format!("attachment; filename=\"cdshelf-backup-{stamp}.json\"")),
+            (header::CONTENT_DISPOSITION, format!("attachment; filename=\"meowzter-backup-{stamp}.json\"")),
         ],
         bytes,
     )
         .into_response()
 }
 async fn backup_import(State(app): S, Json(v): Json<Value>) -> Response {
-    if v.get("app").and_then(|a| a.as_str()) != Some("CD Shelf") {
-        return err(StatusCode::BAD_REQUEST, "That isn't a CD Shelf backup file.");
+    if !matches!(v.get("app").and_then(|a| a.as_str()), Some("Meowzter") | Some("CD Shelf")) {
+        return err(StatusCode::BAD_REQUEST, "That isn't a Meowzter backup file.");
     }
     let user: Option<store::UserData> = v.get("user").and_then(|u| serde_json::from_value(u.clone()).ok());
     let roots_changed;
@@ -262,7 +262,7 @@ fn asset(app: &App, name: &str, embedded: &'static str, mime: &str, headers: &ax
 
 // ---------- scanning ----------
 
-/// Goes up after every scan, so the window can tell the shelf changed (a scan it didn't ask for).
+/// Goes up after every scan, so the window can tell the library changed (a scan it didn't ask for).
 static LIB_GEN: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
 /* Watching the music folders: anything added, removed or renamed in them (a download finishing, files
@@ -582,7 +582,7 @@ fn sized_cover(app: &App, id: &str, px: u32, tag: &str, quality: u8) -> Option<(
     }
 }
 
-/// While nothing else is going on, make the grid-sized covers the shelf will ask for — so scrolling
+/// While nothing else is going on, make the grid-sized covers the library will ask for — so scrolling
 /// and opening the app never wait on decoding a big scan of a cover.
 fn warm_thumbs(app: Arc<App>) {
     static BUSY: AtomicBool = AtomicBool::new(false);
@@ -744,7 +744,7 @@ async fn booklet_put(State(app): S, AxPath((album, slot)): AxPath<(String, Strin
             (None, Some(u)) => lookup::fetch_bytes(u).map_err(|e| e.to_string())?.0,
             _ => return Err("No picture was sent".into()),
         };
-        let img = image::load_from_memory(&data).map_err(|_| "That isn't a picture CD Shelf can read".to_string())?;
+        let img = image::load_from_memory(&data).map_err(|_| "That isn't a picture Meowzter can read".to_string())?;
         let dir = booklet_dir(&app);
         std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
         for e in IMG_EXT.iter().chain(["none"].iter()) {
@@ -1276,7 +1276,7 @@ pub struct Options {
 
 /// Where settings, ratings, playlists and caches live: %APPDATA%\CDShelf on Windows,
 /// ~/Library/Application Support/CDShelf on macOS, ~/.local/share/CDShelf on Linux (or $CDSHELF_DATA).
-/// Stop what CD Shelf runs in the background (the Soulseek engine) before the app exits.
+/// Stop what Meowzter runs in the background (the Soulseek engine) before the app exits.
 pub fn shutdown_services() {
     online::engine::stop();
 }
@@ -1412,7 +1412,7 @@ pub async fn run(opts: Options, ready: Option<std::sync::mpsc::Sender<String>>) 
     remote::start(port);
     watch_folders(app.clone(), tokio::runtime::Handle::current());
     let url = format!("http://127.0.0.1:{port}");
-    println!("\n  ✦ CD SHELF ✦  spinning at {url}");
+    println!("\n  Meowzter running at {url}");
     println!("  data: {}", data_dir.display());
     println!("  music: {:?}\n", app.store.lock().user.roots);
     if open_browser {

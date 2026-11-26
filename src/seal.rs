@@ -1,6 +1,6 @@
 //! End-to-end encryption between friends.
 //!
-//! Every copy of CD Shelf has an X25519 key pair; the public half travels in invite codes (and, for
+//! Every copy of Meowzter has an X25519 key pair; the public half travels in invite codes (and, for
 //! friends made before this existed, in the first check-in after both have updated). Two friends'
 //! keys give them a shared key nobody else can work out, even someone who saw every byte between
 //! them. With it, each request carries a sealed stamp (method, path and time, so it can't be

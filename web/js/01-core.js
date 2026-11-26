@@ -1,6 +1,6 @@
 import { CaseStage, CaseThumbs, CrateScene, webglOK, THUMB_VER } from '/web/case3d.js';
 /* =====================================================================
-   CD SHELF — front end
+   MEOWZTER — front end
    Sections: utils · state · colours · views (albums/songs) ·
    jewel-case stage · player + EQ · drawers · visualizer · menus ·
    tag studio · settings · boot
@@ -127,7 +127,7 @@ const S = {
 
 /** An album's cover: `true` or 'thumb' for the small one (grid, lists), 'large' for the open album
     (1400 px, plenty for a sharp cover on a big screen and far quicker to decode than a full scan). */
-/* A cover you've just picked shows everywhere at once — the shelf, the crate, the open album, the queue —
+/* A cover you've just picked shows everywhere at once — the library, the crate, the open album, the queue —
    while the files are still being written; the real one takes over when they're done. */
 /* The cover in the player bar. It's loaded first and only then shown, and when it can't be had (no
    picture with the files, a service that's down) the album's cover is looked up instead — so the
@@ -167,7 +167,7 @@ const ArtNow = {
   clear() { this.m.clear(); },
 };
 /** Where a song plays from: your file, or (for one being streamed from Soulseek) the download as it arrives. */
-/** "A, B & C feat. D" → each name a link to their page (a name that's one act on your shelf stays whole). */
+/** "A, B & C feat. D" → each name a link to their page (a name that's one act in your library stays whole). */
 function artistLinks(str) {
   const s = String(str || '').trim(); if (!s) return '';
   const whole = (x) => `<a class="ar-link" data-artist="${esc(x)}">${esc(x)}</a>`;
@@ -356,7 +356,7 @@ async function loadLibrary() {
 }
 
 /* ---------------------------------------------------------------- your Spotify library
-   Imported albums sit on the shelf beside your own, marked with a badge and a soft green glow. They
+   Imported albums sit in the library beside your own, marked with a badge and a soft green glow. They
    aren't on this computer, so they open in Spotify instead of playing here. An album you also have as
    files only shows once — your copy. */
 const Spot = {
@@ -836,7 +836,7 @@ const Tabs = {
     ];
     this.list.forEach((t) => { t.back ||= []; t.fwd ||= []; if (!['grid', 'crate', 'songs'].includes(t.view)) t.view = 'grid'; });
     this.active = clamp(LS.get('tabActive', 0), 0, this.list.length - 1);
-    // the first tab is Music, your shelf: it always stays (and stays first)
+    // the first tab is Music, your library: it always stays (and stays first)
     const act = this.list[this.active];
     let h = this.list.findIndex((t) => t.source?.kind === 'library' && !t.source.id);
     if (h < 0) { this.list.unshift(this.blank()); h = 0; }
@@ -1450,7 +1450,7 @@ const Thumbs = {
     } finally { this.busy = false; }
   },
 };
-/** A Spotify album on the shelf: the cover with the badge over it and a soft glow; opens, doesn't play. */
+/** A Spotify album in the library: the cover with the badge over it and a soft glow; opens, doesn't play. */
 function remoteTileHtml(a, art) {
   if (!art) art = a.has_art ? `<img class="tile-img ready cover" alt="" src="${coverUrl(a, true)}" loading="lazy" decoding="async" draggable="false">`
     : `<div class="tile-img ready cover noart" style="--fa:${esc(fallbackArt(a))}"><b>${esc(a.title)}</b></div>`;
@@ -1737,7 +1737,7 @@ function syncTiles() {
   if (S.view === 'crate' && Crate) crateChanged(Crate.rowIndex, Crate.index);
 }
 let lastScrollT = 0, scrollRaf = 0;
-/* One redraw per frame however many scroll events come; while you fling through the shelf, only the
+/* One redraw per frame however many scroll events come; while you fling through the library, only the
    rows actually on screen are made (no rows above and below), and the rest follow when it slows. */
 $('#main').addEventListener('scroll', () => {
   lastScrollT = performance.now();
@@ -1806,7 +1806,7 @@ function renderCrate(main, head) {
   if (!crateEl) {
     crateEl = h('div', { class: 'crate' },
       h('div', { class: 'crate-caption', id: 'crateCap' }),
-      h('canvas', { class: 'crate-canvas', 'aria-label': 'Album crate. Scroll over the middle CD to change rows, anywhere else to flip through albums; click the front CD to open it.' }),
+      h('canvas', { class: 'crate-canvas', 'aria-label': 'Album crate. Scroll over the middle album to change rows, anywhere else to flip through albums; click the front album to open it.' }),
       h('div', { class: 'crate-fade' }),
       h('nav', { class: 'crate-rail', id: 'crateRail', 'aria-label': 'Rows' }),
       h('input', { class: 'crate-range', type: 'range', min: '0', value: '0', 'aria-label': 'Flip through albums' }));
@@ -2253,8 +2253,7 @@ function renderEmpty(main) {
   const scanning = S.scanning;
   main.innerHTML = `<div class="empty">
     <div class="empty-art"><div class="disc-face"></div></div>
-    <h2>${scanning ? 'Stocking the shelf…' : 'Your shelf is empty'}</h2>
-    <p>${scanning ? 'Reading tags and cover art from your files. Albums appear as soon as the scan finishes.' : 'Point CD Shelf at the folder where your music lives. It reads tags and cover art straight from your files — nothing leaves your computer.'}</p>
+    <h2>${scanning ? 'Reading your library…' : 'Music folder'}</h2>
     ${scanning ? '' : `<form id="rootForm"><input class="field" id="rootIn" placeholder="e.g. C:\\Users\\you\\Music" value="${esc(S.roots[0] || S.defaultRoot || '')}" aria-label="Music folder"><button class="bubble pink">Scan this folder</button></form><p class="err" id="rootErr"></p>`}
   </div>`;
   const f = $('#rootForm');

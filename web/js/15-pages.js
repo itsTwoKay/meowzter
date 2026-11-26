@@ -48,7 +48,7 @@ const Want = {
   },
 };
 /** Do you have this song / album already? → its track ids / album. */
-/* Suggestions while you type, under both search boxes. The library box suggests from your shelf; the
+/* Suggestions while you type, under both search boxes. The library box suggests from your library; the
    Search box adds what YouTube Music suggests, and only the kinds the chips are on for (Artists only →
    only artists). Arrow keys move through them; Enter on one picks it, Enter on nothing just searches. */
 const Suggest = {
@@ -144,7 +144,7 @@ const Suggest = {
       const u = al?.has_art ? coverUrl(al, true) : x.thumb ? `/api/spotify/img?u=${encodeURIComponent(x.thumb)}` : '';
       return `<span class="sg-pic${x.kind === 'artist' ? ' round' : ''}">${u ? `<img src="${u}" alt="" decoding="async">` : icon(x.kind === 'artist' ? 'user' : 'disc')}</span>`;
     };
-    this.el.innerHTML = this.items.map((x, i) => `<div class="sg-row${i === this.sel ? ' on' : ''}" data-sg="${i}" role="option">${pic(x)}<span class="sg-t"><b>${esc(x.title)}</b>${x.kind !== 'text' ? `<small>${[lbl[x.kind], x.kind !== 'artist' ? esc(x.artist || '') : '', x.mine ? 'on your shelf' : ''].filter(Boolean).join(' · ')}</small>` : ''}</span></div>`).join('');
+    this.el.innerHTML = this.items.map((x, i) => `<div class="sg-row${i === this.sel ? ' on' : ''}" data-sg="${i}" role="option">${pic(x)}<span class="sg-t"><b>${esc(x.title)}</b>${x.kind !== 'text' ? `<small>${[lbl[x.kind], x.kind !== 'artist' ? esc(x.artist || '') : '', x.mine ? 'in your library' : ''].filter(Boolean).join(' · ')}</small>` : ''}</span></div>`).join('');
     const r = this.inp.getBoundingClientRect();
     Object.assign(this.el.style, { left: `${r.left}px`, top: `${r.bottom + 4}px`, width: `${Math.max(r.width, 320)}px` });
     this.el.hidden = false;
@@ -251,7 +251,7 @@ const Discover = {
     const albums = this.kind === 'albums', grid = this.view() === 'grid', cur = P.current();
     const list = this.items.map((it) => (albums ? { ...it, haveA: Have.album(it.artist, it.title) } : { ...it, have: Have.song(it), wid: Have.song(it) ? '' : Stream.id(it) }));
     if (albums) this.items = list; else this.songs = list;
-    const sub = (it) => esc(it.artist) + (albums && it.haveA ? ' · on your shelf' : '');
+    const sub = (it) => esc(it.artist) + (albums && it.haveA ? ' · in your library' : '');
     if (grid) {
       body.innerHTML = `<div class="disc-grid">${list.map((it, i) => `<div class="disc-al${it.have || it.haveA ? ' have' : ''}" data-di="${i}"${it.wid ? ` data-w="${it.wid}"` : ''} tabindex="0"><div class="disc-art"><img src="${this.art(it)}" alt="" loading="lazy" onerror="this.remove()"><span class="disc-rank">${it.rank}</span>
         <span class="disc-acts"><button data-dact="play" aria-label="Play">${icon('play')}</button></span></div><b>${esc(it.title)}</b><small>${sub(it)}</small></div>`).join('')}</div>`;
@@ -270,7 +270,7 @@ const Discover = {
     if (e.target.closest('[data-dretry]')) { this.data.clear(); return this.render($('#main')); }
     const all = e.target.closest('[data-dall]')?.dataset.dall;
     if (all) {
-      if (this.kind === 'albums') { const have = this.items.filter((x) => x.haveA); if (have.length) P.playList(have.flatMap((x) => x.haveA.tracks), 0, all === 'shuffle'); else toast('None of these are on your shelf yet'); return; }
+      if (this.kind === 'albums') { const have = this.items.filter((x) => x.haveA); if (have.length) P.playList(have.flatMap((x) => x.haveA.tracks), 0, all === 'shuffle'); else toast('None of these are in your library yet'); return; }
       return P.playList(this.ids(), 0, all === 'shuffle');
     }
     const row = e.target.closest('[data-di]'); if (!row) return;
@@ -329,7 +329,7 @@ const ArtistPage = {
     if (!name) return; if (SlskTab.on) SlskTab.hide(); if (TagTab.on) TagTab.hide(); if (Stage.open) Stage.hide(); if (Fsl.open) Fsl.toggle(false);
     Tabs.open({ source: { kind: 'artist', id: name, ...(plat ? { plat } : {}), ...(url ? { url } : {}) }, view: 'grid' });
   },
-  /** Clicking the artist in an open album: their albums on your shelf (the search box says whose). */
+  /** Clicking the artist in an open album: their albums in your library (the search box says whose). */
   local(name) {
     if (Stage.open) Stage.hide();
     if (SlskTab.on) SlskTab.hide(); if (TagTab.on) TagTab.hide();
@@ -367,7 +367,7 @@ const ArtistPage = {
     }
     this.plat = plat;
     this.showAll = false;
-    main.innerHTML = `<div class="ar-page"><div class="ar-head"><div class="ar-pic" id="arPic">${mine[0]?.has_art ? `<img src="${coverUrl(mine[0], true)}" alt="">` : icon('user')}</div><div class="ar-id"><small>Artist</small><h1>${esc(name)}</h1><p class="ar-meta" id="arMeta">${mine.length ? `${mine.length} on your shelf` : ''}</p>
+    main.innerHTML = `<div class="ar-page"><div class="ar-head"><div class="ar-pic" id="arPic">${mine[0]?.has_art ? `<img src="${coverUrl(mine[0], true)}" alt="">` : icon('user')}</div><div class="ar-id"><small>Artist</small><h1>${esc(name)}</h1><p class="ar-meta" id="arMeta">${mine.length ? `${mine.length} in your library` : ''}</p>
       <div class="stage-actions"><button class="bubble pink" data-ar="play">${icon('play')} Play</button><button class="bubble" data-ar="shuffle">${icon('shuffle')} Shuffle</button><button class="bubble" data-ar="get">${icon('dl')} Download</button><button class="bubble" data-ar="radio">${icon('radio')} Radio</button><button class="bubble" data-ar="more" aria-label="More">•••</button></div></div></div>
       <div id="arBody">${Skel.artist()}</div></div>`;
     main.onclick = (e) => this.click(e);
@@ -402,7 +402,7 @@ const ArtistPage = {
   draw() {
     const name = this.name, d = this.d, box = $('#arBody'); if (!box) return;
     const mine = this.mine(name), cur = P.current()?.id;
-    // the records: the catalogue's, each matched against your shelf, plus anything of yours it doesn't list
+    // the records: the catalogue's, each matched against your library, plus anything of yours it doesn't list
     const disc = (d.albums || []).map((x) => ({ ...x, have: Have.album(name, x.title) }));
     const matched = new Set(disc.map((x) => x.have).filter(Boolean));
     const extra = mine.filter((a) => !matched.has(a)).map((a) => ({ title: a.title, year: a.year || '', type: 'album', have: a }));
@@ -410,7 +410,7 @@ const ArtistPage = {
     const nDisc = this.disc.length;
     this.disc.push(...(d.appears || []).map((x) => ({ ...x, have: Have.album(x.artist || name, x.title), appears: true })));
     const nHave = this.disc.slice(0, nDisc).filter((x) => x.have).length;
-    $('#arMeta').innerHTML = [d.artist?.fans ? `${Number(d.artist.fans).toLocaleString()} fans` : '', nDisc ? `<b>${nHave}</b> of ${nDisc} records on your shelf` : ''].filter(Boolean).join(' · ');
+    $('#arMeta').innerHTML = [d.artist?.fans ? `${Number(d.artist.fans).toLocaleString()} fans` : '', nDisc ? `<b>${nHave}</b> of ${nDisc} records in your library` : ''].filter(Boolean).join(' · ');
     // popular: their top songs, yours where you have them
     let top = (d.top?.length ? d.top : d.tracks || []).map((t) => ({ t, id: d.plat ? null : Have.song(t) }));
     if (!top.length) top = mine.flatMap((a) => a.tracks).slice(0, 10).map((id) => { const t = S.tracks[id]; return t && { id, t: { title: t.title, artist: t.artist, album: t.album, ms: t.duration * 1000 } }; }).filter(Boolean);
@@ -425,7 +425,7 @@ const ArtistPage = {
         <span class="tt2"><b>${esc(t.title)}</b><small>${esc(t.album || '')}</small></span><span class="al"></span><span class="where">${x.id ? icon('check') : ''}</span><span class="d">${t.ms ? fmt(t.ms / 1000) : ''}</span></div>`;
     };
     const f = LS.get('arDisc', 'all');
-    const kinds = [['all', 'All'], ['album', 'Albums'], ['single', 'Singles and EPs'], ['compile', 'Compilations'], ['have', 'On your shelf'], ['missing', 'Missing']];
+    const kinds = [['all', 'All'], ['album', 'Albums'], ['single', 'Singles and EPs'], ['compile', 'Compilations'], ['have', 'In your library'], ['missing', 'Missing']];
     const shown = this.disc.map((x, i) => ({ ...x, i })).filter((x) => !x.appears).filter((x) => f === 'all' || (f === 'have' ? x.have : f === 'missing' ? !x.have : f === 'single' ? (x.type === 'single' || x.type === 'ep') : (x.type || 'album') === f));
     const cover = (x) => x.have ? (x.have.has_art ? `<img src="${coverUrl(x.have, true)}" alt="" loading="lazy">` : `<i class="sr-fa" style="background:${esc(fallbackArt(x.have))}"></i>`)
       : `${icon('disc')}<img src="${x.cover ? `/api/spotify/img?u=${encodeURIComponent(x.cover)}` : `/api/slsk/art?artist=${encodeURIComponent(name)}&album=${encodeURIComponent(x.title)}`}" alt="" loading="lazy" onerror="this.remove()">`;
@@ -455,7 +455,7 @@ const ArtistPage = {
     const mine = S.source.plat ? [] : this.mine(name), ids = mine.flatMap((x) => x.tracks);
     if (a === 'play') return this.top?.length ? P.playList(this.topIds(), 0) : ids.length && P.playList(ids, 0);
     if (a === 'shuffle') return ids.length ? P.playList([...new Set([...ids, ...this.topIds()])], 0, true) : P.playList(this.topIds(), 0, true);
-    if (a === 'get') { const miss = (this.top || []).filter((x) => !x.id); if (!miss.length) return toast.err('Their popular songs are all on your shelf'); miss.forEach((x, n) => setTimeout(() => Get.it({ kind: 'song', ...x.t, image: x.t.thumb }), n * 250)); e.target.closest('[data-ar]').disabled = true; return; }
+    if (a === 'get') { const miss = (this.top || []).filter((x) => !x.id); if (!miss.length) return toast.err('Their popular songs are all in your library'); miss.forEach((x, n) => setTimeout(() => Get.it({ kind: 'song', ...x.t, image: x.t.thumb }), n * 250)); e.target.closest('[data-ar]').disabled = true; return; }
     if (a === 'radio') { const t = this.top?.[0]?.t; return t ? Radio.open({ ...t, image: t.thumb }) : toast.err('Nothing to start a radio from'); }
     if (a === 'less') { this.showAll = !this.showAll; return this.draw(); }
     if (a === 'more') { const r = e.target.closest('[data-ar]').getBoundingClientRect(); return Menu.show(r.left, r.bottom + 4, [{ label: 'Find on Soulseek', act: () => slskFind(slWords(name)) }, Torr.has() ? { label: 'Search torrents', act: () => slskFind(slWords(name), 'torrents') } : null, { label: 'Show their albums in the library', act: () => this.local(name), disabled: !mine.length }, '-', { label: 'Copy name', act: () => copyText(name, 'Copied') }].filter(Boolean)); }

@@ -114,7 +114,7 @@ addEventListener('resize', debounce(() => { if ($('#songsBody')) drawSongRows(tr
   $('#body').classList.toggle('no-side', !S.side);
   P.setShuffle(P.shuffle, true); P.syncRepeat(); syncMute();
   const imported = Imports.load(); // alongside the library, so imported playlists are there on the first draw
-  try { await loadLibrary(); await imported; Stream.restore(); } catch (e) { $('#main').innerHTML = `<p class="err">Couldn't reach the CD Shelf server: ${esc(e.message)}. Is it still running?</p>`; return; }
+  try { await loadLibrary(); await imported; Stream.restore(); } catch (e) { $('#main').innerHTML = `<p class="err">Couldn't reach the Meowzter server: ${esc(e.message)}. Is it still running?</p>`; return; }
   P.queue = P.queue.filter((id) => S.tracks[id]); if (P.idx >= P.queue.length) P.idx = P.queue.length - 1;
   Tabs.init(); renderSide(); renderMain(); Q.sync(); Suggest.mount($('#search'), 'lib'); if (!POP) { Buddies.start(); Social.start(); }
   Jobs.init();
@@ -136,7 +136,7 @@ addEventListener('resize', debounce(() => { if ($('#songsBody')) drawSongRows(tr
   // a song you don't have is found when you press play, not at start-up
   if (P.current() && !(P.current().lazy && !P.current().url)) { P.audio.src = srcOf(P.current()); const pos = LS.get('qpos', 0); P.audio.addEventListener('loadedmetadata', () => { if (pos) P.audio.currentTime = pos; setSeekUi(P.audio.currentTime, P.audio.duration); }, { once: true }); P.onTrack(); }
   pollScan();
-  // the desktop window appears once the shelf is really there: fonts in, and the covers on screen decoded
+  // the desktop window appears once the library is really there: fonts in, and the covers on screen decoded
   (async () => {
     const wait = (ms) => new Promise((r) => setTimeout(r, ms));
     try { await Promise.race([document.fonts.ready, wait(800)]); } catch {}

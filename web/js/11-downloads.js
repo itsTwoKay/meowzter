@@ -166,7 +166,7 @@ const Torr = {
     if (!this.list.length) return '';
     return this.list.map((t) => Downloads.row({ id: 'tor:' + t.hash, attrs: `data-tor="${esc(t.hash)}"`, x: `data-torx="${esc(t.hash)}"`, icon: 'magnet', title: t.name, cls: 'tor',
       sub: `${t.seeds != null ? `${t.seeds} seeding · ` : ''}${fmtSize((t.size || 0) * (t.progress || 0))} of ${fmtSize(t.size || 0)}${t.speed ? ` · ${fmtSpeed(t.speed)}` : ''}`,
-      pct: (t.progress || 0) * 100, state: t.state, what: `${t.state === 'done' ? `Done${inLibrary(t.dir) ? ' — on your shelf' : ''} <button class="linkish" data-tortag="${esc(t.hash)}">Tag from the catalogue</button>` : t.state === 'failed' ? 'Stopped with an error' : t.state === 'paused' ? 'Paused' : t.state === 'queued' ? 'Waiting for peers' : 'Downloading'}` })).join('');
+      pct: (t.progress || 0) * 100, state: t.state, what: `${t.state === 'done' ? `Done${inLibrary(t.dir) ? ' — in your library' : ''} <button class="linkish" data-tortag="${esc(t.hash)}">Tag from the catalogue</button>` : t.state === 'failed' ? 'Stopped with an error' : t.state === 'paused' ? 'Paused' : t.state === 'queued' ? 'Waiting for peers' : 'Downloading'}` })).join('');
   },
 
 };
@@ -201,7 +201,7 @@ const Ytdl = {
 
 // =====================================================================
 // QUICK DOWNLOAD & PLAY — no questions: the closest match in the format you like, straight into the
-// library. While it arrives it sits on the shelf half-faded, a scan line filling it in as it lands.
+// library. While it arrives it sits in the library half-faded, a scan line filling it in as it lands.
 // If the source stalls or fails, the half-done files go and another source is tried.
 // =====================================================================
 const QuickGet = {
@@ -284,7 +284,7 @@ const QuickGet = {
     this.run(j);
   },
   async landed(j) {
-    j.st = 'landing'; j.pct = 100; j.note = 'Putting it on the shelf…'; this.tick();
+    j.st = 'landing'; j.pct = 100; j.note = 'Putting it in the library…'; this.tick();
     await api('/api/rescan', { method: 'POST' }).catch(() => {});
     const t0 = Date.now();
     const names = (j.files || []).map((f) => baseName(String(f.filename).replace(/\\/g, '/')).toLowerCase());

@@ -4,7 +4,7 @@
 // =====================================================================
 /* ---------------------------------------------------------------- v26 views */
 
-/** New albums, EPs and singles from the artists on your shelf (checked once a day). */
+/** New albums, EPs and singles from the artists in your library (checked once a day). */
 const Releases = {
   data: null, fresh: 0, busy: false,
   artists() {
@@ -18,7 +18,7 @@ const Releases = {
     if (this.busy) return this.data; this.busy = true;
     try {
       const d = await api(`/api/releases?days=90&artists=${encodeURIComponent(this.artists().join('|'))}`);
-      // only what isn't on your shelf already
+      // only what isn't in your library already
       d.albums = (d.albums || []).filter((x) => !Have.album(x.artist, x.title));
       this.data = d; this.day = day;
       const seen = new Set(LS.get('relSeen', []));
@@ -35,9 +35,9 @@ const Releases = {
     const d = await this.load(); if (S.source.kind !== 'releases') return;
     LS.set('relSeen', [...new Set([...LS.get('relSeen', []), ...(d?.albums || []).map((x) => String(x.id))])]); this.fresh = 0; renderSide();
     const list = d?.albums || [];
-    main.innerHTML = headerHtml('New releases', `${list.length ? `From the last three months, by artists on your shelf` : ''}`) + (list.length
+    main.innerHTML = headerHtml('New releases', `${list.length ? `From the last three months, by artists in your library` : ''}`) + (list.length
       ? `<div class="rel-grid">${list.map((x, i) => `<button class="rel-card" data-rel="${i}"><img src="${esc(proxImg(x.cover_big || x.cover))}" alt="" loading="lazy"><b>${esc(x.title)}</b><span>${esc(x.artist)}</span><span class="muted">${esc(x.date || '')}${x.type && x.type !== 'album' ? ` · ${esc(x.type)}` : ''}</span></button>`).join('')}</div>`
-      : `<p class="muted">Nothing new from the artists on your shelf lately.</p>`);
+      : `<p class="muted">Nothing new from the artists in your library lately.</p>`);
     main.onclick = (e) => { const c = e.target.closest('[data-rel]'); if (!c) return; const x = list[+c.dataset.rel]; WebPl.stage({ id: x.id, title: x.title, artist: x.artist, cover: x.cover_big || x.cover }); };
     main.oncontextmenu = null;
   },
@@ -107,7 +107,7 @@ const Tidy = {
   render(main) {
     const d = this.dupes(), u = this.upgrades(), n = this.untagged();
     main.innerHTML = headerHtml('Tidy up', '') + `<div class="tidy">
-      <section><h3>Songs you have twice</h3><p class="muted">${d.length ? `${d.length} song${d.length === 1 ? '' : 's'} on your shelf more than once (on different albums too)` : 'None'}</p>${d.length ? '<button class="bubble" data-tidy="dupes">Choose which to keep…</button>' : ''}</section>
+      <section><h3>Songs you have twice</h3><p class="muted">${d.length ? `${d.length} song${d.length === 1 ? '' : 's'} in your library more than once (on different albums too)` : 'None'}</p>${d.length ? '<button class="bubble" data-tidy="dupes">Choose which to keep…</button>' : ''}</section>
       <section><h3>Better copies</h3><p class="muted">${u.length ? `${u.length} album${u.length === 1 ? ' is' : 's are'} only here as MP3s under 256 kbps` : 'Every album is lossless or a good MP3'}</p>
         ${u.length ? `<div class="tidy-list">${u.slice(0, 60).map((a) => `<div class="tidy-row"><span><b>${esc(a.title)}</b> <span class="muted">${esc(a.artist)} · ${this.lossy(a)} kbps</span></span><button class="linkish" data-tidyup="${esc(a.id)}">Find FLAC</button></div>`).join('')}</div>` : ''}</section>
       <section><h3>Songs without proper tags</h3><p class="muted">${n.length ? `${n.length} song${n.length === 1 ? '' : 's'} with no artist, album or real title — they can be recognised by how they sound` : 'None'}</p>${n.length ? '<button class="bubble" data-tidy="identify">Identify by sound…</button>' : ''}</section>
@@ -251,20 +251,20 @@ const Update = {
   st: null,
   async check(quiet) {
     this.st = await api('/api/update/check').catch((e) => ({ error: e.message }));
-    if (quiet && this.st?.available && LS.get('updSeen', '') !== this.st.latest) { LS.set('updSeen', this.st.latest); Hist.add('dl', `CD Shelf ${this.st.latest} is out`, 'Settings → About to update'); }
+    if (quiet && this.st?.available && LS.get('updSeen', '') !== this.st.latest) { LS.set('updSeen', this.st.latest); Hist.add('dl', `Meowzter ${this.st.latest} is out`, 'Settings → About to update'); }
     return this.st;
   },
   async draw(box) {
     if (!box) return;
     const d = this.st || (await this.check());
-    box.innerHTML = `<p>CD Shelf ${esc(d.current || '')}${d.tag ? ` (${esc(d.tag)})` : ''}</p>
+    box.innerHTML = `<p>Meowzter ${esc(d.current || '')}${d.tag ? ` (${esc(d.tag)})` : ''}</p>
       ${d.error ? `<p class="muted">${esc(d.error)}</p>` : d.repo === false ? `<p class="muted">This copy was built by hand, so it doesn't know where updates come from.</p>` : d.available ? `<p><b>${esc(d.latest)}</b> is out. <button class="bubble" data-upd="go">Update</button></p>` : `<p class="muted">Up to date${d.latest ? ` (${esc(d.latest)})` : ''}.</p>`}
       <form class="imp-row" id="updRepo" style="margin-top:8px"><input class="field" id="updRepoIn" placeholder="Updates from (GitHub owner/repo)" spellcheck="false" autocomplete="off"><button class="bubble">Save</button></form><p class="muted set-note" id="updMsg"></p>`;
     $('#updRepo', box).onsubmit = async (e) => { e.preventDefault(); await api('/api/update/repo', { body: { repo: $('#updRepoIn', box).value } }); this.st = null; this.draw(box); };
     box.onclick = async (e) => {
       if (!e.target.closest('[data-upd]')) return;
       $('#updMsg', box).innerHTML = '<span class="spin-dot"></span> Downloading…';
-      try { const r = await api('/api/update/apply', { method: 'POST' }); $('#updMsg', box).textContent = `Updated to ${r.to}. Close and open CD Shelf to finish.`; }
+      try { const r = await api('/api/update/apply', { method: 'POST' }); $('#updMsg', box).textContent = `Updated to ${r.to}. Close and open Meowzter to finish.`; }
       catch (er) { $('#updMsg', box).textContent = er.message; }
     };
   },

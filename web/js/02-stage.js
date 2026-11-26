@@ -126,7 +126,7 @@ const Stage = {
     if (this.lyrics) Lyr.mount();
     Missing.fill(a);
   },
-  /** The artist's name: click for their albums on your shelf; right-click for everything they've made. */
+  /** The artist's name: click for their albums in your library; right-click for everything they've made. */
   artistLink(name) { return name ? `<button class="al-artist" data-artist="${esc(name)}">${esc(name)}</button>` : ''; },
   /** A Spotify album's songs as the queue holds them (yours where you have them, else streamed). */
   remoteIds() { const a = this.album; if (a.sp?.image) P.ctxNext = new Map((a.sp.tracks || []).map((t) => [norm(t.title), a.sp.image])); return (a.sp?.tracks || []).map((t) => Stream.track({ artist: t.artist || a.artist, title: t.title, album: a.title, ms: t.ms, image: a.sp?.image, src: t.src || '', id: t.id || '', url: t.url || '' })); },
@@ -262,7 +262,7 @@ $('#stageClose').onclick = () => Stage.hide();
 Stage.info.addEventListener('contextmenu', (e) => {
   const art = e.target.closest('[data-artist]'); if (!art) return; e.preventDefault();
   const n = art.dataset.artist;
-  Menu.show(e.clientX, e.clientY, [{ label: 'Their albums on your shelf', act: () => ArtistPage.local(n) }, { label: `Find more from ${n}`, act: () => ArtistPage.open(n) }, { label: 'Search Soulseek', act: () => slskFind(slWords(n)) }]);
+  Menu.show(e.clientX, e.clientY, [{ label: 'Their albums in your library', act: () => ArtistPage.local(n) }, { label: `Find more from ${n}`, act: () => ArtistPage.open(n) }, { label: 'Search Soulseek', act: () => slskFind(slWords(n)) }]);
 });
 $('#stageVeil').onclick = () => Stage.hide();
 Stage.info.addEventListener('click', (e) => {

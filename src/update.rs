@@ -58,7 +58,7 @@ fn apply() -> Result<Value> {
     let bytes = r.body_mut().with_config().limit(400 * 1024 * 1024).read_to_vec()?;
     let mut z = zip::ZipArchive::new(std::io::Cursor::new(bytes))?;
     let me = std::env::current_exe()?;
-    let dir = me.parent().ok_or_else(|| anyhow!("Can't tell where CD Shelf is"))?.to_path_buf();
+    let dir = me.parent().ok_or_else(|| anyhow!("Can't tell where Meowzter is"))?.to_path_buf();
     let my_name = me.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
     let mut done = vec![];
     for i in 0..z.len() {
@@ -92,7 +92,7 @@ fn apply() -> Result<Value> {
         done.push(name);
     }
     if done.is_empty() {
-        return Err(anyhow!("The download didn't have CD Shelf in it"));
+        return Err(anyhow!("The download didn't have Meowzter in it"));
     }
     Ok(json!({ "updated": done, "to": v["tag_name"] }))
 }

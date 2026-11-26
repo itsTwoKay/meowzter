@@ -1,4 +1,4 @@
-//! `cdshelf-desktop` — CD Shelf in its own window.
+//! `cdshelf-desktop` — Meowzter in its own window.
 //!
 //! The same local server runs inside this process; a native window shows it through the system
 //! web view (WebView2 on Windows, which is Chromium, GPU-accelerated). Settings and window size live
@@ -21,7 +21,7 @@ enum UserEvent {
     /// a message from a page, and which window it came from
     Ipc(WindowId, String),
     Loaded,
-    /// the page has drawn the shelf (fonts, library and the first covers in): show the window
+    /// the page has drawn the library (fonts, library and the first covers in): show the window
     Show,
     Quit,
 }
@@ -239,7 +239,7 @@ fn disc_icon() -> Option<Icon> {
     Icon::from_rgba(px, N, N).ok()
 }
 
-/// Make cdshelf:// links (listening parties) open CD Shelf. Per user, nothing needs admin rights;
+/// Make cdshelf:// links (listening parties) open Meowzter. Per user, nothing needs admin rights;
 /// written each start so it follows the app if it's moved.
 #[cfg(windows)]
 fn register_links() {
@@ -248,7 +248,7 @@ fn register_links() {
     let cmd = format!("\"{}\" \"%1\"", exe.display());
     let k = r"HKCU\Software\Classes\cdshelf";
     for args in [
-        vec!["add", k, "/ve", "/d", "URL:CD Shelf", "/f"],
+        vec!["add", k, "/ve", "/d", "URL:Meowzter", "/f"],
         vec!["add", k, "/v", "URL Protocol", "/d", "", "/f"],
         vec!["add", &format!(r"{k}\shell\open\command"), "/ve", "/d", &cmd, "/f"],
     ] {
@@ -298,7 +298,7 @@ fn main() {
             .block_on(cdshelf::server::run(opts, Some(tx)));
     });
     let Ok(url) = rx.recv_timeout(std::time::Duration::from_secs(20)) else {
-        eprintln!("CD Shelf couldn't start its local server.");
+        eprintln!("Meowzter couldn't start its local server.");
         return;
     };
     // opened by a party link: join once the server's up (the page picks it up)
@@ -316,7 +316,7 @@ fn main() {
     let saved = load_state();
     #[allow(unused_mut)]
     let mut wb = WindowBuilder::new()
-        .with_title("CD Shelf")
+        .with_title("Meowzter")
         .with_window_icon(disc_icon())
         .with_min_inner_size(LogicalSize::new(760.0, 520.0))
         .with_theme(Some(Theme::Dark))
@@ -409,7 +409,7 @@ fn main() {
         match event {
             Event::UserEvent(UserEvent::Loaded) => {
                 let _ = webview.evaluate_script("window.__cdshelfDesktop = true");
-                // the page says "ready" once the shelf is drawn; if it never does, show it anyway
+                // the page says "ready" once the library is drawn; if it never does, show it anyway
                 let p = show_proxy.clone();
                 std::thread::spawn(move || {
                     std::thread::sleep(std::time::Duration::from_millis(2500));

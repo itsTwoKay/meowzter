@@ -122,7 +122,7 @@ const Buddies = {
     if (!this.along) P.enqueue(ids);
     toast(ids.length === 1 ? `Added “${S.tracks[ids[0]]?.title}” to the shared queue` : `Added ${ids.length} songs to the shared queue`);
   },
-  // ---- a friend's shelf
+  // ---- a friend's library
   async library(fid, fresh) {
     if (!fresh && this.lib.has(fid)) return this.lib.get(fid);
     const d = await api(`/api/buddy/f/${fid}/library`).catch((e) => ({ error: e.message, albums: [], playlists: [] }));
@@ -157,7 +157,7 @@ const Buddies = {
         <div class="pf-id"><small>${me ? 'Your profile' : 'Friend'}${p?.slsk ? ` · Soulseek: ${esc(p.slsk)}` : ''}</small><h1>${userTag(p?.name || f.name, p?.tag || f.tag)}</h1><span class="pf-st" data-st="${me ? Social.status() : f.status || 'offline'}">${stDot(me ? Social.status() : f.status)} ${me ? STATUS[Social.status()] : f.status === 'away' ? 'Away' : f.status === 'online' ? 'Online' : 'Offline'}</span>
         ${p?.bio ? `<p class="pf-bio">${esc(p.bio)}</p>` : ''}
         <div class="pf-now" id="pfNow"></div>
-        <div class="stage-actions">${me ? `<button class="bubble pink" data-fr="edit">${icon('user')} Edit profile</button>` : `${now ? `<button class="bubble" data-fr="playnow">${icon('play')} Play their song</button>` : ''}<button class="bubble" data-fr="mix">${icon('shuffle')} Mix our shelves</button>`}<button class="bubble" data-fr="full">${icon('full')} Full view</button>${me ? '' : '<button class="bubble" data-fr="more">•••</button>'}</div></div></div>`;
+        <div class="stage-actions">${me ? `<button class="bubble pink" data-fr="edit">${icon('user')} Edit profile</button>` : `${now ? `<button class="bubble" data-fr="playnow">${icon('play')} Play their song</button>` : ''}<button class="bubble" data-fr="mix">${icon('shuffle')} Mix our libraries</button>`}<button class="bubble" data-fr="full">${icon('full')} Full view</button>${me ? '' : '<button class="bubble" data-fr="more">•••</button>'}</div></div></div>`;
     };
     main.innerHTML = `<div class="fr-page pf"><div id="pfHead">${cached ? head(cached) : `<div class="pf-banner sk-b"></div><div class="pf-head"><div class="pf-av sk-b"></div><div class="pf-id"><i class="sk-b sk-l" style="width:180px;height:22px"></i><i class="sk-b sk-s" style="margin-top:10px"></i></div></div>`}</div>
       <div id="frBody">${me ? '' : Skel.artist()}</div></div>`;
@@ -174,7 +174,7 @@ const Buddies = {
     const taste = Taste.of(d);
     const cov = (a) => (a.has_art ? `<img src="/api/buddy/f/${fid}/cover/${a.id}" alt="" loading="lazy">` : `<i class="sr-fa" style="background:${esc(fallbackArt({ id: a.id }))}"></i>`);
     box.innerHTML = Taste.html(taste, fid) + `${d.playlists.length ? `<section class="sr-part"><h3 class="sr-h">Playlists</h3><div class="sr-row">${d.playlists.map((p, i) => `<div class="sr-card" data-frpl="${i}" tabindex="0" role="button"><div class="sr-pic">${p.image ? `<img src="${Search.img(p.image)}" alt="" loading="lazy">` : icon('queue')}</div><b>${esc(p.name)}</b><small>${p.tracks.length} songs</small></div>`).join('')}</div></section>` : ''}
-      <section class="sr-part"><h3 class="sr-h">Their shelf <small class="muted">${d.albums.length} albums</small></h3><div class="sr-grid">${d.albums.map((a, i) => `<div class="sr-card${Have.album(a.artist, a.title) ? ' have' : ''}" data-fral="${i}" tabindex="0" role="button"><div class="sr-pic">${cov(a)}</div><b>${esc(a.title)}</b><small>${esc(a.artist)}${a.year ? ` · ${a.year}` : ''}</small></div>`).join('')}</div></section>`;
+      <section class="sr-part"><h3 class="sr-h">Their library <small class="muted">${d.albums.length} albums</small></h3><div class="sr-grid">${d.albums.map((a, i) => `<div class="sr-card${Have.album(a.artist, a.title) ? ' have' : ''}" data-fral="${i}" tabindex="0" role="button"><div class="sr-pic">${cov(a)}</div><b>${esc(a.title)}</b><small>${esc(a.artist)}${a.year ? ` · ${a.year}` : ''}</small></div>`).join('')}</div></section>`;
     box.classList.add('fade-in');
   },
   /** What they're playing, kept up to date while the profile is open: the song, how far in, and

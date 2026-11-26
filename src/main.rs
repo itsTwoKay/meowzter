@@ -1,4 +1,4 @@
-//! `cdshelf` — runs the server and opens CD Shelf in your web browser.
+//! `cdshelf` — runs the server and opens Meowzter in your web browser.
 //! Run: `cdshelf [MUSIC_DIR...] [--port 7777] [--no-open]`
 
 fn main() {

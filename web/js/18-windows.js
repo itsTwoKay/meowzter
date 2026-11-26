@@ -26,7 +26,7 @@ const Win = {
   /** Open (or bring forward) a separate window. Returns false if the browser blocked it. If the
       desktop app can't open one, `fallback` runs instead (the tool opens inside this window). */
   fallbacks: {},
-  open(kind, params = {}, { w = 960, h = 720, title = 'CD Shelf', fallback = null } = {}) {
+  open(kind, params = {}, { w = 960, h = 720, title = 'Meowzter', fallback = null } = {}) {
     const url = `${location.origin}/?${new URLSearchParams({ pop: kind, ...params })}`;
     if (this.desktop()) { this.fallbacks[kind] = fallback; window.ipc.postMessage('window:open:' + JSON.stringify({ key: kind, url, title, w, h, dark: Theme.dark })); return true; }
     const win = window.open(url, 'cdshelf-' + kind, `popup=yes,width=${w},height=${h}`);
@@ -120,12 +120,12 @@ const Pop = {
   async boot(kind) {
     const html = document.documentElement;
     html.classList.add('popout', 'pop-' + kind);
-    document.title = { tags: 'Tag editor', autotag: 'Album Auto-Tagger', art: 'Find artwork', lyrics: 'Lyrics', queue: 'Queue' }[kind] + ' — CD Shelf';
+    document.title = { tags: 'Tag editor', autotag: 'Album Auto-Tagger', art: 'Find artwork', lyrics: 'Lyrics', queue: 'Queue' }[kind] + ' — Meowzter';
     GlassFrame.mount(document.title);
     Theme.apply();
     requestAnimationFrame(() => html.classList.remove('booting'));
     const imported = Imports.load(); // alongside the library, so imported playlists are there on the first draw
-  try { await loadLibrary(); await imported; } catch (e) { document.body.innerHTML = `<p class="err" style="padding:20px">Couldn't reach CD Shelf: ${esc(e.message)}</p>`; return; }
+  try { await loadLibrary(); await imported; } catch (e) { document.body.innerHTML = `<p class="err" style="padding:20px">Couldn't reach Meowzter: ${esc(e.message)}</p>`; return; }
     const params = new URLSearchParams(location.search), hand = params.get('h') ? Handoff.take(params.get('h')) : null;
     // everything that would play here asks the main window instead
     P.audio = RemoteClock;
@@ -148,7 +148,7 @@ const Pop = {
       if (s.track !== lastTrack) {
         lastTrack = s.track;
         const a = t && S.albumById.get(t.album_id);
-        $('#npTitle').textContent = t ? t.title : 'Nothing spinning';
+        $('#npTitle').textContent = t ? t.title : 'Nothing playing';
         $('#npArtist').textContent = t ? `${t.artist}${t.album ? ' — ' + t.album : ''}` : '';
         $('#npDisc').style.setProperty('--art', a ? artCss(a, true) : 'var(--fill)');
         $('#npTech').textContent = t ? techLine(t) : '';
@@ -185,8 +185,8 @@ const Pop = {
   },
 };
 /** "Open in its own window" for lyrics and the queue (from their buttons' right-click menus). */
-function popLyrics() { if (Win.open('lyrics', {}, { w: 760, h: 820, title: 'Lyrics — CD Shelf' })) { if (Fsl.open) Fsl.toggle(false); } }
-function popQueue() { if (Win.open('queue', {}, { w: 420, h: 760, title: 'Queue — CD Shelf' })) Q.toggle(false); }
+function popLyrics() { if (Win.open('lyrics', {}, { w: 760, h: 820, title: 'Lyrics — Meowzter' })) { if (Fsl.open) Fsl.toggle(false); } }
+function popQueue() { if (Win.open('queue', {}, { w: 420, h: 760, title: 'Queue — Meowzter' })) Q.toggle(false); }
 $('#qPop').onclick = () => popQueue();
 $('#fslPop').onclick = () => popLyrics();
 $('#lyricsBtn').addEventListener('contextmenu', (e) => { e.preventDefault(); Menu.show(e.clientX, e.clientY - 70, [{ label: 'Lyrics, full view', act: () => openLyrics() }, { label: 'Lyrics in their own window', act: () => popLyrics() }]); });

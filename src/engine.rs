@@ -1,12 +1,12 @@
-//! The Soulseek engine: CD Shelf runs slskd (a well-tested Soulseek client) for you, out of sight.
+//! The Soulseek engine: Meowzter runs slskd (a well-tested Soulseek client) for you, out of sight.
 //!
 //! The first time you start Soulseek, the right slskd build for this computer is downloaded from its
-//! GitHub releases (about 50 MB) into the data folder. CD Shelf writes its settings — your Soulseek
+//! GitHub releases (about 50 MB) into the data folder. Meowzter writes its settings — your Soulseek
 //! name and password, the folders you share (your music folders), where downloads go (a "Soulseek
-//! Downloads" folder inside your music, so finished albums land on the shelf), a private port and API
+//! Downloads" folder inside your music, so finished albums land in the library), a private port and API
 //! key that only this computer can use — then starts it hidden, keeps an eye on it, restarts it if it
-//! falls over, and stops it when CD Shelf closes (on Windows the system guarantees that, even after
-//! a crash: the engine is tied to CD Shelf with a job object).
+//! falls over, and stops it when Meowzter closes (on Windows the system guarantees that, even after
+//! a crash: the engine is tied to Meowzter with a job object).
 
 use super::{json, now, on, random_bytes, save_conn, Value};
 use anyhow::{anyhow, Result};
@@ -228,7 +228,7 @@ fn write_config(port: u16, key: &str) -> Result<PathBuf> {
     let share_yaml = if shares.is_empty() { "  directories: []\n".to_string() } else { format!("  directories:\n{}", shares.iter().map(|s| format!("    - {}\n", q(s))).collect::<String>()) };
     let web_pass = if c.slsk_web_pass.is_empty() { super::b64url(&random_bytes::<18>()) } else { c.slsk_web_pass.clone() };
     let yml = format!(
-        "# Written by CD Shelf — changes here are replaced the next time it starts the engine.\n\
+        "# Written by Meowzter — changes here are replaced the next time it starts the engine.\n\
 headless: true\n\
 flags:\n  no_logo: true\n  no_version_check: true\n\
 web:\n  port: {port}\n  ip_address: 127.0.0.1\n  https:\n    disabled: true\n  authentication:\n    username: cdshelf\n    password: {wp}\n    api_keys:\n      cdshelf:\n        key: {key}\n        role: administrator\n        cidr: 127.0.0.1/32,::1/128\n\
@@ -243,7 +243,7 @@ soulseek:\n  username: {user}\n  password: {pass}\n  description: {desc}\n\
         inc = q(&app_dir().join("incomplete").to_string_lossy()),
         user = q(&c.slsk_user),
         pass = q(&c.slsk_pass),
-        desc = q("Sharing my music with CD Shelf."),
+        desc = q("Sharing my music with Meowzter."),
     );
     let path = home().join("slskd.yml");
     std::fs::create_dir_all(home())?;
@@ -324,7 +324,7 @@ fn problem_of(line: &str) -> Option<String> {
     } else if l.contains("another client logged in using the same username") {
         Some("Someone else signed in to Soulseek with this username (another computer of yours?).".into())
     } else if l.contains("failed to resolve") || l.contains("no such host") || l.contains("network is unreachable") {
-        Some("Can't reach the Soulseek server. Check the internet connection — CD Shelf keeps trying.".into())
+        Some("Can't reach the Soulseek server. Check the internet connection — Meowzter keeps trying.".into())
     } else if l.contains("address already in use") || l.contains("failed to bind") {
         Some("Another program is using Soulseek's network port. Close any other Soulseek client and restart the engine.".into())
     } else {
@@ -353,7 +353,7 @@ fn reader<R: Read + Send + 'static>(r: R, generation: u64) {
     });
 }
 
-/// Tie the engine to this process so the system closes it when CD Shelf goes away, crash or not.
+/// Tie the engine to this process so the system closes it when Meowzter goes away, crash or not.
 #[cfg(windows)]
 fn tie_to_us(child: &Child) {
     use std::os::windows::io::AsRawHandle;
@@ -381,7 +381,7 @@ fn tie_to_us(_child: &Child) {}
 fn pid_file() -> PathBuf {
     home().join("engine.pid")
 }
-/// An engine left running by a CD Shelf that didn't get to close it (a crash on Linux/macOS).
+/// An engine left running by a Meowzter that didn't get to close it (a crash on Linux/macOS).
 fn stop_stale() {
     let Ok(pid) = std::fs::read_to_string(pid_file()) else { return };
     let pid = pid.trim();
@@ -536,7 +536,7 @@ pub fn set_roots(roots: Vec<String>) {
     }
 }
 
-/// When CD Shelf starts: bring the engine up if Soulseek was set up here before.
+/// When Meowzter starts: bring the engine up if Soulseek was set up here before.
 pub fn autostart() {
     let c = on().conn.lock().clone();
     if c.slsk_managed && !c.slsk_user.is_empty() {

@@ -97,7 +97,7 @@ fn lb_post(path: &str, body: &Value) -> Result<()> {
     Ok(())
 }
 fn lb_meta(p: &Value) -> Value {
-    let mut m = json!({ "artist_name": p["artist"], "track_name": p["title"], "additional_info": { "media_player": "CD Shelf", "submission_client": "CD Shelf" } });
+    let mut m = json!({ "artist_name": p["artist"], "track_name": p["title"], "additional_info": { "media_player": "Meowzter", "submission_client": "Meowzter" } });
     if p["album"].as_str().is_some_and(|a| !a.is_empty()) {
         m["release_name"] = p["album"].clone();
     }

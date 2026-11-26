@@ -1,4 +1,4 @@
-//! Outside services: your Spotify library (imported for browsing — it shows up on the shelf beside
+//! Outside services: your Spotify library (imported for browsing — it shows up in the library beside
 //! your own files) and the Soulseek network (searched and downloaded through slskd, a Soulseek client
 //! that runs as a small local service).
 //!
@@ -37,7 +37,7 @@ struct Conn {
     slskd_key: String,
     #[serde(default)]
     slsk_dir: String,
-    /// CD Shelf runs the Soulseek engine itself (see engine.rs)
+    /// Meowzter runs the Soulseek engine itself (see engine.rs)
     #[serde(default)]
     slsk_managed: bool,
     #[serde(default)]
@@ -407,7 +407,7 @@ struct CallbackQ {
 }
 fn page(title: &str, body: &str) -> Html<String> {
     Html(format!(
-        r#"<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>{title} — CD Shelf</title>
+        r#"<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>{title} — Meowzter</title>
 <style>html{{background:#0d1116;color:#e8edf3;font:15px Calibri,"Segoe UI",system-ui,sans-serif}}body{{max-width:460px;margin:18vh auto;padding:0 20px}}
 h1{{font-weight:400;font-size:24px;margin:0 0 10px}}p{{color:#aab6c4;line-height:1.5}}b{{color:#96befa;font-weight:600}}</style>
 <h1>{title}</h1><p>{body}</p>"#
@@ -420,7 +420,7 @@ async fn sp_callback(Query(q): Query<CallbackQ>) -> Response {
     }
     let (Some(code), Some(state)) = (q.code, q.state) else { return page("Not connected", "The sign-in didn't come back complete. Try Connect again.").into_response() };
     let Some((verifier, redirect)) = on().pkce.lock().remove(&state) else {
-        return page("Not connected", "This sign-in link has expired. Start again from Settings in CD Shelf.").into_response();
+        return page("Not connected", "This sign-in link has expired. Start again from Settings in Meowzter.").into_response();
     };
     let client = on().conn.lock().spotify_client_id.clone();
     let r = tokio::task::spawn_blocking(move || -> Result<SpTokens> {
@@ -455,7 +455,7 @@ async fn sp_callback(Query(q): Query<CallbackQ>) -> Response {
                 save_conn(&c);
             }
             start_sync();
-            page("Connected to Spotify", &format!("Signed in{}. Your saved albums are being added to CD Shelf now — you can close this tab and go back to the app.", if who.is_empty() { String::new() } else { format!(" as <b>{}</b>", html_esc(&who)) })).into_response()
+            page("Connected to Spotify", &format!("Signed in{}. Your saved albums are being added to Meowzter now — you can close this tab and go back to the app.", if who.is_empty() { String::new() } else { format!(" as <b>{}</b>", html_esc(&who)) })).into_response()
         }
         Ok(Err(e)) => page("Not connected", &html_esc(&e.to_string())).into_response(),
         Err(e) => page("Not connected", &html_esc(&e.to_string())).into_response(),
@@ -482,7 +482,7 @@ fn access_token() -> Result<String> {
             let mut c = on().conn.lock();
             c.spotify = None;
             save_conn(&c);
-            return Err(anyhow!("Spotify signed CD Shelf out. Connect again in Settings."));
+            return Err(anyhow!("Spotify signed Meowzter out. Connect again in Settings."));
         }
         return Err(anyhow!("Couldn't refresh the Spotify sign-in ({status})"));
     }
@@ -732,7 +732,7 @@ async fn sp_pl_add(AxPath(id): AxPath<String>, Json(r): Json<SpAddReq>) -> Respo
         return bad(StatusCode::BAD_REQUEST, "No such playlist");
     }
     if !can_edit_playlists() {
-        return bad(StatusCode::FORBIDDEN, "Connect Spotify again (Settings → Spotify) to let CD Shelf add songs to your playlists.");
+        return bad(StatusCode::FORBIDDEN, "Connect Spotify again (Settings → Spotify) to let Meowzter add songs to your playlists.");
     }
     let res = tokio::task::spawn_blocking(move || -> Result<Value> {
         let base = api_base();
@@ -782,7 +782,7 @@ struct MirrorReq {
 /// order. Songs Spotify doesn't have (files only you have) are left out there and listed back.
 async fn sp_mirror(Json(r): Json<MirrorReq>) -> Response {
     if !can_edit_playlists() {
-        return bad(StatusCode::FORBIDDEN, "Connect Spotify again (Settings → Spotify) to let CD Shelf make and change playlists.");
+        return bad(StatusCode::FORBIDDEN, "Connect Spotify again (Settings → Spotify) to let Meowzter make and change playlists.");
     }
     let res = tokio::task::spawn_blocking(move || -> Result<Value> {
         let base = api_base();
@@ -791,7 +791,7 @@ async fn sp_mirror(Json(r): Json<MirrorReq>) -> Response {
             return Err(anyhow!("No such playlist"));
         }
         if id.is_empty() {
-            let body = json!({ "name": r.name, "public": false, "collaborative": true, "description": "Shared in CD Shelf" });
+            let body = json!({ "name": r.name, "public": false, "collaborative": true, "description": "Shared in Meowzter" });
             let made = sp_send("POST", &format!("{base}/v1/me/playlists"), Some(body.clone()), None).or_else(|_| {
                 let me = sp_get(&format!("{base}/v1/me"))?;
                 sp_send("POST", &format!("{base}/v1/users/{}/playlists", me["id"].as_str().unwrap_or("")), Some(body), None)
@@ -849,7 +849,7 @@ async fn sp_pl_image(AxPath(id): AxPath<String>, Json(r): Json<SpImgReq>) -> Res
         return bad(StatusCode::BAD_REQUEST, "No such playlist");
     }
     if !can_edit_playlists() {
-        return bad(StatusCode::FORBIDDEN, "Connect Spotify again (Settings → Spotify) to let CD Shelf change playlist pictures.");
+        return bad(StatusCode::FORBIDDEN, "Connect Spotify again (Settings → Spotify) to let Meowzter change playlist pictures.");
     }
     let res = tokio::task::spawn_blocking(move || -> Result<()> {
         let raw = r.data_b64.split_once(',').map(|x| x.1).unwrap_or(&r.data_b64);
@@ -1024,8 +1024,8 @@ async fn sp_cover(AxPath(id): AxPath<String>, Query(q): Query<CoverQ>) -> Respon
     }
 }
 
-// The badge drawn over imported covers. CD Shelf doesn't ship Spotify's logo; if you add the official
-// icon from Spotify's brand resources here, the shelf uses it, otherwise it draws a plain badge.
+// The badge drawn over imported covers. Meowzter doesn't ship Spotify's logo; if you add the official
+// icon from Spotify's brand resources here, the library uses it, otherwise it draws a plain badge.
 fn badge_file() -> Option<PathBuf> {
     ["png", "svg", "webp"].iter().map(|e| on().dir.join(format!("spotify-badge.{e}"))).find(|p| p.is_file())
 }
@@ -1168,7 +1168,7 @@ fn engine_supported() -> bool {
 }
 
 /// One-step Soulseek: a name and a password (a name nobody uses yet makes a new account), and
-/// whether to share your music folders. CD Shelf does the rest in the background.
+/// whether to share your music folders. Meowzter does the rest in the background.
 #[derive(Deserialize)]
 struct SetupReq {
     user: String,
@@ -1239,7 +1239,7 @@ async fn sl_config(Json(r): Json<SlConfigReq>) -> Response {
     if !dir.is_empty() && !Path::new(&dir).is_dir() {
         return bad(StatusCode::BAD_REQUEST, format!("Folder not found: {dir}"));
     }
-    // your own slskd: CD Shelf's engine steps aside
+    // your own slskd: Meowzter's engine steps aside
     if on().conn.lock().slsk_managed {
         engine::stop();
     }
@@ -1255,7 +1255,7 @@ async fn sl_config(Json(r): Json<SlConfigReq>) -> Response {
 }
 
 /// Soulseek's server bans a client for half an hour when it "does too many operations at once" —
-/// quick repeated searches above all. So every search CD Shelf makes goes through here: one search per
+/// quick repeated searches above all. So every search Meowzter makes goes through here: one search per
 /// query (never several at once), at least a few seconds apart, no more than a handful a minute, the
 /// same query answered from the last results for a while instead of being asked again, and nothing at
 /// all while a ban lasts.
@@ -1285,7 +1285,7 @@ fn ban_left() -> u64 {
 }
 fn banned_err() -> anyhow::Error {
     let m = ban_left().div_ceil(60);
-    anyhow!("Soulseek's server has paused this account for {m} more minute{} — CD Shelf will reconnect by itself afterwards.", if m == 1 { "" } else { "s" })
+    anyhow!("Soulseek's server has paused this account for {m} more minute{} — Meowzter will reconnect by itself afterwards.", if m == 1 { "" } else { "s" })
 }
 /// Wait (up to a minute) for a turn to search.
 fn wait_turn() -> Result<()> {
@@ -1388,7 +1388,7 @@ struct SlSearchReq {
     #[serde(default)]
     fresh: bool,
 }
-/// slskd hands over a search's results only once that search has finished, so CD Shelf ends each
+/// slskd hands over a search's results only once that search has finished, so Meowzter ends each
 /// search itself once enough people have answered (or it's been long enough) — and shows how many have
 /// answered meanwhile.
 struct SearchJob {
@@ -1585,7 +1585,7 @@ async fn sl_results(AxPath(id): AxPath<String>, Query(rq): Query<ResultsQ>) -> R
     let r = tokio::task::spawn_blocking(move || -> Result<Value> {
         let (sid, done, elapsed, quick, stopping) = {
             let j = jobs().lock();
-            let job = j.get(&id).ok_or_else(|| anyhow!("That search has gone (CD Shelf was restarted?)"))?;
+            let job = j.get(&id).ok_or_else(|| anyhow!("That search has gone (Meowzter was restarted?)"))?;
             (job.slskd.clone(), job.done, job.started.elapsed(), job.quick, job.stopping)
         };
         if !done {
@@ -1756,7 +1756,7 @@ async fn sl_downloads() -> Response {
             let to = { let c = on().conn.lock(); c.slsk_moves.iter().find(|m| m.user == user && split_path(&m.filename).0 == rdir).map(|m| m.to.clone()) }
                 .or_else(|| moved.iter().find(|(u, d, _)| u == user && d == rdir).map(|(_, _, t)| t.clone()));
             let local = match &to { Some(t) => Some(PathBuf::from(t)), None if dir.is_empty() => None, None => Some(Path::new(&dir).join(last)) };
-            // not every song in yet (and not let go of by hand): kept off the shelf for now
+            // not every song in yet (and not let go of by hand): kept out of the library for now
             let all_in = files.iter().all(|f| f["state"].as_str().is_some_and(|s| s.contains("Succeeded")));
             let let_go = released().lock().contains(&(user.to_string(), rdir.to_string()));
             let hold = !all_in && !let_go && to.as_deref().is_none_or(|t| Path::new(t) != stream_cache_dir());
@@ -1786,7 +1786,7 @@ struct ReleaseReq {
     user: String,
     dir: String,
 }
-/// Stop waiting for the rest of a download: what's arrived goes onto the shelf as it is (the songs
+/// Stop waiting for the rest of a download: what's arrived goes into the library as it is (the songs
 /// still to come are cancelled).
 async fn sl_release(Json(r): Json<ReleaseReq>) -> Response {
     released().lock().insert((r.user.clone(), r.dir.clone()));

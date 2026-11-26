@@ -94,7 +94,7 @@ const TagPage = {
     const a = ids.length && S.tracks[ids[0]] && S.albumById.get(S.tracks[ids[0]].album_id);
     const label = opts.label || (a && ids.every((id) => S.tracks[id]?.album_id === a.id) ? `${a.title} — ${a.artist}` : `${ids.length} songs`);
     if (POP === 'tags' || this.inPop) return this.load(ids, label);
-    if (POP) { Win.open('tags', { h: Handoff.put({ ids, label }) }, { w: 1280, h: 820, title: 'Tag editor — CD Shelf' }); return; }
+    if (POP) { Win.open('tags', { h: Handoff.put({ ids, label }) }, { w: 1280, h: 820, title: 'Tag editor — Meowzter' }); return; }
     TagTab.show();
     if (this.dirty() && this.ids && !(await Ask.confirm('Discard unsaved tag changes?', '', 'Discard', true))) return;
     this.edits.clear(); this.covers.clear();
@@ -552,7 +552,7 @@ const TagPage = {
   async popout() {
     if (this.dirty() && !(await Ask.confirm('Open in its own window?', 'Unsaved changes stay in this tab.', 'Open'))) return;
     const k = Handoff.put({ ids: this.ids, label: this.label });
-    if (Win.open('tags', { h: k }, { w: 1280, h: 820, title: 'Tag editor — CD Shelf', fallback: POP ? null : () => TagTab.show() })) { if (!POP) TagTab.hide(); }
+    if (Win.open('tags', { h: k }, { w: 1280, h: 820, title: 'Tag editor — Meowzter', fallback: POP ? null : () => TagTab.show() })) { if (!POP) TagTab.hide(); }
   },
 
   // ---------------------------------------------------------------- saving (in the background)
@@ -983,7 +983,7 @@ const TagStudio = { open: (albumId, opts = {}) => TagEditor.openAlbum(albumId, o
 /* Booklets: decorate the inside of the case. "Inside the lid" is the page you see when the case
    opens; "Under the disc" is the tray card. Scans in the album folder (booklet.jpg, inside.jpg,
    tray.jpg, back.jpg — or a Scans folder) are picked up on their own. */
-const BOOKLET_SLOTS = [['inside', 'Inside the lid', 'The page you see when the case opens'], ['tray', 'Under the disc', 'The tray card beneath the CD']];
+const BOOKLET_SLOTS = [['inside', 'Inside the lid', 'The page you see when the case opens'], ['tray', 'Under the disc', 'The tray card beneath the disc']];
 const Booklet = {
   info: new Map(),
   async get(a, fresh) {
@@ -1132,8 +1132,8 @@ window.__cdshelfConfirmExit = () => {
   $('#modalRoot').innerHTML = `<div class="modal-wrap" id="exitWrap"><div class="modal" role="alertdialog" aria-modal="true" style="width:min(460px,100%)">
     <header><h2>Still saving tags</h2></header>
     <div class="pane"><p style="margin:0 0 6px">${n} song${n === 1 ? ' is' : 's are'} still being updated.</p>
-    <p class="muted" style="margin:0">If you quit now, the song being written is finished first, then CD Shelf closes. Songs still waiting won’t be changed.</p></div>
-    <footer><span class="spacer"></span><button class="bubble ghost" data-exit="stay">Keep CD Shelf open</button><button class="bubble pink" data-exit="quit">Quit anyway</button></footer></div></div>`;
+    <p class="muted" style="margin:0">If you quit now, the song being written is finished first, then Meowzter closes. Songs still waiting won’t be changed.</p></div>
+    <footer><span class="spacer"></span><button class="bubble ghost" data-exit="stay">Keep Meowzter open</button><button class="bubble pink" data-exit="quit">Quit anyway</button></footer></div></div>`;
   $('#exitWrap').addEventListener('click', (e) => {
     const b = e.target.closest('[data-exit]')?.dataset.exit;
     if (b === 'quit') window.ipc?.postMessage('exit:force');

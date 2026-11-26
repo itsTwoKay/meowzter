@@ -38,7 +38,7 @@ const Social = {
   open: false, chat: null, slskChats: [], info: new Map(), t: 0, idleAt: Date.now(), auto: false,
   me() { return Buddies.me(); },
   status() { return Buddies.st?.me?.status || 'online'; },
-  /** Everyone you can message: CD Shelf friends first, then people you've talked to on Soulseek. */
+  /** Everyone you can message: Meowzter friends first, then people you've talked to on Soulseek. */
   people() {
     const fr = (Buddies.st?.friends || []).map((f) => ({ kind: 'friend', id: f.id, name: f.name, tag: f.tag, status: f.status, now: f.now, unread: (f.unread || 0) + (this.slskUnread(Buddies.profiles.get(f.id)?.slsk) || 0), slsk: Buddies.profiles.get(f.id)?.slsk || '' }));
     const taken = new Set(fr.map((f) => String(f.slsk).toLowerCase()).filter(Boolean));
@@ -177,7 +177,7 @@ const Social = {
       if (!d) { const m = el.closest('.so-m'); if (m && !m.querySelector('p')) el.outerHTML = `<p><a class="so-link" href="${esc(url)}" target="_blank" rel="noopener">${esc(url)}</a></p>`; else el.remove(); continue; }
       el.dataset.kind = d.kind;
       const img = d.image ? (d.image.startsWith('/') ? d.image : `/api/spotify/img?u=${encodeURIComponent(bigImg(d.image))}`) : '';
-      const svc = { youtube: 'YouTube', spotify: 'Spotify', deezer: 'Deezer', apple: 'Apple Music', soundcloud: 'SoundCloud', bandcamp: 'Bandcamp', party: 'CD Shelf' }[d.service] || d.service || '';
+      const svc = { youtube: 'YouTube', spotify: 'Spotify', deezer: 'Deezer', apple: 'Apple Music', soundcloud: 'SoundCloud', bandcamp: 'Bandcamp', party: 'Meowzter' }[d.service] || d.service || '';
       el.innerHTML = `<span class="emb-pic">${img ? `<img src="${img}" alt="">` : icon(d.kind === 'party' ? 'peers' : 'disc')}</span><button class="emb-play" data-emb="play" aria-label="${d.kind === 'party' ? 'Join' : 'Play'}">${icon(d.kind === 'party' ? 'peers' : 'play')}</button>
         <span class="emb-t"><b>${esc(d.title || '')}</b><small>${esc(d.artist || '')}${d.kind !== 'song' && d.kind !== 'party' ? ` · ${d.kind === 'album' ? 'Album' : 'Playlist'}${d.count ? ` · ${d.count} songs` : ''}` : ''}</small><small class="emb-svc">${esc(svc)}</small></span>`;
       el.classList.add('fade-in');
@@ -238,7 +238,7 @@ const Social = {
     else what = [...ids.slice(0, 5), ...sp.slice(0, 5).map((t) => ({ kind: 'song', artist: t.artist, title: t.title, album: t.album || '', ms: t.ms || 0 }))];
     for (const w of what) { const u = await Share.link(w); if (u) await this.sendTo(this.chat, u); }
   },
-  /** Add a friend by name: their CD Shelf name (name#1234) or their Soulseek name. That's all. */
+  /** Add a friend by name: their Meowzter name (name#1234) or their Soulseek name. That's all. */
   addFriend() {
     const w = Dlg.open(`<form class="addfr" id="afForm"><h3>Add a friend</h3><input class="field" id="afIn" placeholder="name#1234, or their Soulseek name" autocomplete="off" spellcheck="false" autofocus><button class="bubble pink addfr-go" type="submit">Send request</button><p class="af-msg muted" id="afMsg"></p></form>`, { width: 460, label: 'Add a friend' });
     const msg = (t) => { $('#afMsg', w).textContent = t; };
@@ -253,8 +253,8 @@ const Social = {
         else {
           if (!SlskTab.ready()) { msg(r.unsure ? 'Nobody you know knows that name — and Soulseek isn’t running to try it there.' : 'Soulseek isn’t running, so a Soulseek name can’t be reached right now.'); return; }
           const me = this.me();
-          await api(`/api/slsk/chat/${encodeURIComponent(r.user)}`, { body: { text: `[CD Shelf] ${me.name}#${me.tag} would like to be friends: ${r.code}` } });
-          msg(`Sent to ${r.user} on Soulseek — it shows up in their CD Shelf as a request.`); setTimeout(() => Dlg.close(w), 2200);
+          await api(`/api/slsk/chat/${encodeURIComponent(r.user)}`, { body: { text: `[Meowzter] ${me.name}#${me.tag} would like to be friends: ${r.code}` } });
+          msg(`Sent to ${r.user} on Soulseek — it shows up in their Meowzter as a request.`); setTimeout(() => Dlg.close(w), 2200);
         }
       } catch (er) { msg(er.message); } finally { btn.disabled = false; }
     };
@@ -266,7 +266,7 @@ const Social = {
       const d = await api(`/api/slsk/chat/${encodeURIComponent(c.username)}`).catch(() => null); if (!d) continue;
       for (const m of d.messages || []) {
         if (m.direction === 'Out') continue;
-        const code = (String(m.message).match(/\[CD Shelf\][^\n]*?(cdshelf-[A-Za-z0-9_-]{20,})/) || [])[1];
+        const code = (String(m.message).match(/\[(?:Meowzter|CD Shelf)\][^\n]*?(cdshelf-[A-Za-z0-9_-]{20,})/) || [])[1];
         if (!code || seen.has(code)) continue;
         seen.add(code);
         await api('/api/buddy/requests', { body: { code, via: 'slsk', user: c.username } }).catch(() => {});

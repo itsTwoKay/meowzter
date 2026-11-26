@@ -1,5 +1,5 @@
 @echo off
-title CD Shelf (browser)
+title Meowzter (browser)
 cd /d "%~dp0"
 where cargo >nul 2>nul
 if errorlevel 1 (
@@ -8,6 +8,6 @@ if errorlevel 1 (
   pause
   exit /b 1
 )
-echo Building CD Shelf (the first build takes a few minutes)...
+echo Building Meowzter (the first build takes a few minutes)...
 cargo run --release --bin cdshelf -- %*
 pause

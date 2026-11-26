@@ -188,8 +188,8 @@ const P = {
   onTrack() {
     const t = this.current(); const a = t && S.albumById.get(t.album_id);
     if (t !== this.logged) { this.logged = t; PlayLog.start(t); if (DeleteLater.ids.size) setTimeout(() => DeleteLater.check(), 1500); }
-    $('#npTitle').innerHTML = `<span class="mq">${esc(t ? t.title : 'Nothing spinning')}</span>`;
-    $('#npArtist').innerHTML = `<span class="mq">${t ? `${artistLinks(t.artist)}${t.album ? ` — <a class="al-link" data-np-album>${esc(t.album)}</a>` : ''}` : 'Pick a CD off the shelf'}</span>`;
+    $('#npTitle').innerHTML = `<span class="mq">${esc(t ? t.title : 'Nothing playing')}</span>`;
+    $('#npArtist').innerHTML = `<span class="mq">${t ? `${artistLinks(t.artist)}${t.album ? ` — <a class="al-link" data-np-album>${esc(t.album)}</a>` : ''}` : ''}</span>`;
     DlNow.sync();
     $('#dock').classList.toggle('streaming', !!t?.live);
     idle(() => Marquee.fit());
@@ -218,7 +218,7 @@ const P = {
   onPlayState() {
     const t = this.current();
     Spin.sync();
-    document.title = t ? `${this.audio.paused ? '' : '▶ '}${t.title} — ${t.artist}` : 'CD Shelf';
+    document.title = t ? `${this.audio.paused ? '' : '▶ '}${t.title} — ${t.artist}` : 'Meowzter';
     document.body.classList.toggle('playing', !!t && !this.audio.paused);
     if ('mediaSession' in navigator) navigator.mediaSession.playbackState = t ? (this.audio.paused ? 'paused' : 'playing') : 'none';
     Stage.syncPlaying(); syncTiles(); if ($('#songsBody')) drawSongRows(true); Buddies.soon();

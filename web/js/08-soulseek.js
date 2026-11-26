@@ -510,7 +510,7 @@ const SlskTab = {
     $$('.sl-tile.sel').forEach((t) => t.classList.remove('sel')); this.nodes.get(key)?.classList.add('sel');
     const art = `/api/slsk/art?artist=${encodeURIComponent(r.artist)}&album=${encodeURIComponent(r.album)}`;
     const path = r.dir.split(/[\\/]/).slice(-3).join(' › ');
-    const where = SlskDl.dir ? `Saves to <code>${esc(SlskDl.dir.replace(/[\\/]+$/, ''))}${SlskDl.dir.includes('\\') ? '\\' : '/'}${esc(r.name)}</code>${inLibrary(SlskDl.dir) ? ' and joins your library when it finishes.' : '.'}` : 'Saves to slskd\'s downloads folder. <button class="linkish" data-sl-settings>Tell CD Shelf where that is</button> to have downloads join your library.';
+    const where = SlskDl.dir ? `Saves to <code>${esc(SlskDl.dir.replace(/[\\/]+$/, ''))}${SlskDl.dir.includes('\\') ? '\\' : '/'}${esc(r.name)}</code>${inLibrary(SlskDl.dir) ? ' and joins your library when it finishes.' : '.'}` : 'Saves to slskd\'s downloads folder. <button class="linkish" data-sl-settings>Tell Meowzter where that is</button> to have downloads join your library.';
     const el = $('#slDetail'); el.hidden = false; $('#slDls').hidden = true;
     el.innerHTML = `<div class="sl-pane-head"><button class="bubble small" data-sld="back">${icon('left')} Downloads</button></div>
       <div class="sld-scroll">
@@ -551,7 +551,7 @@ const SlskTab = {
 };
 
 /* Downloads: what slskd is fetching, grouped by album folder, with progress. A finished album that
-   lands in one of your music folders is picked up by a rescan, so it appears on the shelf. */
+   lands in one of your music folders is picked up by a rescan, so it appears in the library. */
 const SlskDl = {
   groups: [], timer: 0, seen: null, dir: '', off: false, rescanT: 0,
   watch(boot) {
@@ -563,7 +563,7 @@ const SlskDl = {
   ingest(d) {
     this.err = '';
     this.groups = d.groups.map((g) => this.summarize(g));
-    if (d.freed) Get.rescan(); // a held album was let go (finished, or kept as it is): onto the shelf
+    if (d.freed) Get.rescan(); // a held album was let go (finished, or kept as it is): into the library
     QuickGet.update(this.groups);
     const doneNow = new Set(this.groups.filter((g) => g.state === 'done' && !g.held).map((g) => g.key));
     if (this.seen) { const fresh = [...doneNow].filter((k) => !this.seen.has(k)); if (fresh.length) this.finished(fresh); }
@@ -599,7 +599,7 @@ const SlskDl = {
     if (!gs.length && !extra) { list.innerHTML = `<p class="muted sl-dl-empty">Nothing downloading.</p>`; return; }
     const order = { active: 0, queued: 1, failed: 2, done: 3, cancelled: 4 };
     list.innerHTML = extra + gs.slice().sort((a, b) => order[a.state] - order[b.state]).map((g) => {
-      const what = g.state === 'done' && g.held ? `${g.ok} of ${g.n} in` : g.state === 'done' ? ((g.to ? inLibrary(g.to) : this.dir && inLibrary(this.dir)) ? 'Done — on your shelf' : g.to ? `Done — in ${esc(baseName(g.to) || g.to)}` : 'Done')
+      const what = g.state === 'done' && g.held ? `${g.ok} of ${g.n} in` : g.state === 'done' ? ((g.to ? inLibrary(g.to) : this.dir && inLibrary(this.dir)) ? 'Done — in your library' : g.to ? `Done — in ${esc(baseName(g.to) || g.to)}` : 'Done')
         : g.state === 'active' ? `Downloading ${g.ok + g.going} of ${g.n}${g.speed ? ` · ${fmtSpeed(g.speed)}` : ''}`
         : g.state === 'queued' ? `Waiting for ${esc(g.user)}${g.place != null ? ` — ${ordinal(g.place)} in line` : ''}`
         : g.state === 'failed' ? `${g.bad.length} song${g.bad.length === 1 ? '' : 's'} didn't come through` : 'Cancelled';
@@ -608,7 +608,7 @@ const SlskDl = {
         <div class="dl-sub">${icon('user')} ${esc(g.user)} · ${fmtSize(g.got)} of ${fmtSize(g.size)}${g.to ? ` · to <span title="${esc(g.to)}">${esc(baseName(g.to) || g.to)}</span>` : ''}</div>
         <div class="dl-bar"><i style="width:${g.pct.toFixed(1)}%"></i></div>
         <div class="dl-state">${what}${g.state === 'failed' ? ` <button class="linkish" data-dlretry="${esc(g.key)}">Try again</button>` : ''}</div>
-        ${g.held && g.ok ? `<div class="dl-held">${g.state === 'active' || g.state === 'queued' ? 'Goes on your shelf when every song is in' : 'Not on your shelf until the rest come'} · <button class="linkish" data-dlkeep="${esc(g.key)}">Keep the ${g.ok} that came</button></div>` : ''}</div>`;
+        ${g.held && g.ok ? `<div class="dl-held">${g.state === 'active' || g.state === 'queued' ? 'Goes in your library when every song is in' : 'Not in your library until the rest come'} · <button class="linkish" data-dlkeep="${esc(g.key)}">Keep the ${g.ok} that came</button></div>` : ''}</div>`;
     }).join('');
   },
   finished(keys) {
@@ -628,7 +628,7 @@ const SlskDl = {
     this.poll();
   },
   /** ×: a finished download just leaves the list; one still going (or held back) is stopped, and what
-      came of it is thrown away — it never reached your shelf. */
+      came of it is thrown away — it never reached your library. */
   async remove(key) {
     const g = this.groups.find((x) => x.key === key); if (!g) return;
     this.groups = this.groups.filter((x) => x !== g); this.render();
@@ -636,7 +636,7 @@ const SlskDl = {
     else await Downloads.act('slsk:' + g.user + '\u0001' + g.dir, 'cancel');
     this.poll();
   },
-  /** Stop waiting: the songs that came go onto the shelf as they are. */
+  /** Stop waiting: the songs that came go into the library as they are. */
   async keep(key) {
     const g = this.groups.find((x) => x.key === key); if (!g) return;
     await Downloads.act('slsk:' + g.user + '\u0001' + g.dir, 'keep');
@@ -654,7 +654,7 @@ const SlskDl = {
     const sep = base.includes('\\') ? '\\' : '/';
     return base.replace(/[\\/]+$/, '') + sep + baseName(String(g.dir).replace(/\\/g, '/'));
   },
-  /** The album on your shelf that a download became (by its folder, else by artist and title). */
+  /** The album in your library that a download became (by its folder, else by artist and title). */
   album(g) {
     const d = this.localDir(g).replace(/\\/g, '/').toLowerCase();
     const byDir = d && S.albums.find((a) => !a.remote && String(a.folder || '').replace(/\\/g, '/').toLowerCase().startsWith(d));
@@ -967,8 +967,8 @@ const SlskUser = {
       const row = (k, v) => (v || v === 0 ? `<tr><th>${k}</th><td>${v}</td></tr>` : '');
       const pres = st.presence || (st.error ? 'Offline' : '');
       const fr = Buddies.bySlsk(user), code = (String(i.description || '').match(/cdshelf-[A-Za-z0-9_-]{20,}/) || [])[0];
-      const extra = fr ? `<div class="slu-cd">${icon('peers')} <span><b>${esc(fr.name)}</b> on CD Shelf — your friend</span><button class="bubble small pink" data-slu="cd">Their profile</button></div>`
-        : code ? `<div class="slu-cd">${icon('peers')} <span>Uses CD Shelf</span><button class="bubble small pink" data-slu="add">Add as friend</button></div>` : '';
+      const extra = fr ? `<div class="slu-cd">${icon('peers')} <span><b>${esc(fr.name)}</b> on Meowzter — your friend</span><button class="bubble small pink" data-slu="cd">Their profile</button></div>`
+        : code ? `<div class="slu-cd">${icon('peers')} <span>Uses Meowzter</span><button class="bubble small pink" data-slu="add">Add as friend</button></div>` : '';
       w.addEventListener('click', async (e) => {
         const a2 = e.target.closest('[data-slu]')?.dataset.slu;
         if (a2 === 'cd') { Dlg.close(w); Buddies.openProfile(fr.id); }

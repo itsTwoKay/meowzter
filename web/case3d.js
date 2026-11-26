@@ -1,5 +1,5 @@
-// CD Shelf — 3D jewel cases.
-// Original model, shaders and motion for CD Shelf, built on three.js (MIT).
+// Meowzter — 3D jewel cases.
+// Original model, shaders and motion for Meowzter, built on three.js (MIT).
 // Units are millimetres; a real jewel case is 142 × 125 × ~10 mm.
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/RoomEnvironment.js';

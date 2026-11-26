@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>CD Shelf</title>
+<title>Meowzter</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='14' fill='%23e9ebf1' stroke='%231d1d1f' stroke-width='1.5'/%3E%3Ccircle cx='16' cy='16' r='4' fill='%23fff' stroke='%231d1d1f' stroke-width='1.5'/%3E%3C/svg%3E">
 <script type="importmap">{ "imports": { "three": "/web/vendor/three.module.min.js", "three/addons/": "/web/vendor/" } }</script>
 <script>try{var t=JSON.parse(localStorage.getItem('cdshelf.theme2'));if(t!=='light'&&t!=='dark')t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';document.documentElement.dataset.theme=t}catch(e){}</script>
@@ -94,7 +94,7 @@
   <header class="topbar">
     <button class="icon-btn" id="qToggle" aria-pressed="false" aria-label="Queue" title="Queue (Q)"><svg class="i"><use href="#i-qpanel"/></svg></button>
     <button class="icon-btn" id="sideToggle" aria-label="Toggle library sidebar" title="Library sidebar"><svg class="i"><use href="#i-side"/></svg></button>
-    <div class="logo"><span class="logo-disc" aria-hidden="true"></span>CD Shelf</div>
+    <div class="logo"><span class="logo-disc" aria-hidden="true"></span>Meowzter</div>
     <div class="nav-arrows">
       <button class="icon-btn" id="navBack" aria-label="Back" title="Back (Alt+←)"><svg class="i"><use href="#i-left"/></svg></button>
       <button class="icon-btn" id="navFwd" aria-label="Forward" title="Forward (Alt+→)"><svg class="i"><use href="#i-right"/></svg></button>
@@ -134,7 +134,7 @@
     <i class="sbg-vig"></i><i class="sbg-grain"></i>
   </div>
   <canvas id="caseCanvas" aria-label="Jewel case. Click to open, drag to turn."></canvas>
-  <button class="icon-btn stage-close" id="stageClose" aria-label="Put the CD back"><svg class="i"><use href="#i-x"/></svg></button>
+  <button class="icon-btn stage-close" id="stageClose" aria-label="Close album"><svg class="i"><use href="#i-x"/></svg></button>
   <div class="case-area" id="caseArea"></div>
   <p class="case-hint">Tap the case to open it · drag to turn it</p>
   <div class="stage-info" id="stageInfo"></div>
@@ -164,9 +164,9 @@
 <!-- player dock -->
 <footer class="dock" id="dock">
   <div class="np-wrap">
-    <button class="np" id="npBtn" aria-label="Open this CD">
+    <button class="np" id="npBtn" aria-label="Open this album">
       <div class="np-disc" id="npDisc"></div>
-      <div class="np-text"><b id="npTitle"><span class="mq">Nothing spinning</span></b><span id="npArtist"><span class="mq">Pick a CD to start</span></span><small class="np-tech" id="npTech"></small></div>
+      <div class="np-text"><b id="npTitle"><span class="mq">Nothing playing</span></b><span id="npArtist"><span class="mq"></span></span><small class="np-tech" id="npTech"></small></div>
     </button>
     <button class="mini-viz" id="miniViz" aria-label="Equalizer"><canvas width="72" height="24"></canvas></button>
   </div>

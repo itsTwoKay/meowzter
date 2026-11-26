@@ -98,7 +98,7 @@ function albumMenu(a, x, y, opts = {}) {
   const find = opts.fromStage ? [{ label: 'Find in library', act: () => findInLibrary(a) }, { label: `Go to ${firstArtist(a.artist)}`, act: () => ArtistPage.open(firstArtist(a.artist)) }, '-'] : [];
   Menu.show(x, y, [...find, ...albumMenuItems(a)], { minWidth: 250 });
 }
-/** Close the open album and show it on the shelf, wherever it is. */
+/** Close the open album and show it in the library, wherever it is. */
 function findInLibrary(a) {
   if (Stage.open) Stage.hide();
   $('#search').value = '';

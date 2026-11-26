@@ -108,7 +108,7 @@ pub struct ScanProgress {
     pub done: AtomicUsize,
 }
 
-/* Folders being downloaded into: kept off the shelf until every song of them is in (or you say to keep
+/* Folders being downloaded into: kept out of the library until every song of them is in (or you say to keep
    what came), so an album never shows up with songs missing. */
 static HELD: std::sync::OnceLock<std::sync::Mutex<Vec<PathBuf>>> = std::sync::OnceLock::new();
 fn held() -> &'static std::sync::Mutex<Vec<PathBuf>> {

@@ -1,7 +1,7 @@
 //! Other ways to get music, beside Soulseek:
 //!
 //! * **Torrent sources** you add yourself — any indexer that speaks Torznab (Jackett, Prowlarr, and
-//!   the many trackers that offer it). CD Shelf comes with none. Results are handed to *your* torrent
+//!   the many trackers that offer it). Meowzter comes with none. Results are handed to *your* torrent
 //!   app (qBittorrent, Transmission or Deluge) to download, into the folder you choose.
 //! * **yt-dlp**, for audio from YouTube and the hundreds of sites it knows.
 //! * **A VPN check**: whether your VPN (Mullvad, Proton, Nord, PIA, …) is connected, so the app can
@@ -103,7 +103,7 @@ pub struct FConf {
     /// m4a | mp3 | opus | flac (anything but m4a needs ffmpeg)
     #[serde(default)]
     pub ytdl_format: String,
-    /// torrents added by CD Shelf to a client without labels (Deluge)
+    /// torrents added by Meowzter to a client without labels (Deluge)
     #[serde(default)]
     pub ours: Vec<String>,
     /// the browser you're signed in to YouTube with (its cookies read your playlists)
@@ -375,7 +375,7 @@ async fn t_test(Json(r): Json<TTestReq>) -> Response {
     let res = tokio::task::spawn_blocking(move || -> Result<String> {
         if r.client {
             let n = client_list()?.len();
-            return Ok(format!("Connected — {n} of CD Shelf's torrents there"));
+            return Ok(format!("Connected — {n} of Meowzter's torrents there"));
         }
         let s = conf().lock().sources.iter().find(|x| Some(&x.id) == r.source.as_ref()).cloned().ok_or_else(|| anyhow!("No such source"))?;
         let mut resp = web().get(&torznab_url(&s, "t=caps")).header("User-Agent", "CDShelf").call()?;
@@ -438,7 +438,7 @@ fn probe() -> ureq::Agent {
     ureq::Agent::config_builder().timeout_global(Some(Duration::from_millis(3000))).http_status_as_error(false).build().new_agent()
 }
 /// Jackett, Prowlarr, qBittorrent, Transmission and Deluge on this computer: which are running, and
-/// what CD Shelf needs to use them (the key comes from the app's own settings file when it can).
+/// what Meowzter needs to use them (the key comes from the app's own settings file when it can).
 fn detect() -> Value {
     let ag = probe();
     let over = std::env::var("CDSHELF_DETECT_BASE").ok();
@@ -666,7 +666,7 @@ fn client_add(link: &str, dir: &Path) -> Result<()> {
     }
     Ok(())
 }
-/// CD Shelf's torrents in the torrent app: name, progress, speed, where they're saved.
+/// Meowzter's torrents in the torrent app: name, progress, speed, where they're saved.
 fn client_list() -> Result<Vec<Value>> {
     let c = client()?;
     let ours = conf().lock().ours.clone();

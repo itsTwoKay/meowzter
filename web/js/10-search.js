@@ -52,7 +52,7 @@ $('#histBtn').onclick = () => Hist.toggle();
 new ResizeObserver(([e]) => document.documentElement.style.setProperty('--tb-h', Math.round(e.target.getBoundingClientRect().height) + 'px')).observe($('.topbar'));
 
 // =====================================================================
-// SEARCH — one box for everything: the catalogue (songs, albums, artists, playlists), your shelf,
+// SEARCH — one box for everything: the catalogue (songs, albums, artists, playlists), your library,
 // Soulseek and your torrent sources. Chips choose what shows; several can be on at once.
 // =====================================================================
 const Search = {
@@ -149,7 +149,7 @@ const Search = {
     if (norm(this.q) === k) this.render();
     return d;
   },
-  /** What's on your shelf that matches: songs, albums, artists. */
+  /** What's in your library that matches: songs, albums, artists. */
   local(q) {
     const toks = norm(q).split(' ').filter(Boolean);
     const hit = (s) => { const h = norm(s); return toks.every((t) => h.includes(t)); };
@@ -207,7 +207,7 @@ const Search = {
       const n = add(x);
       if (x.kind === 'artist') {
         const pic = x.picture ? `<img src="${this.img(x.picture)}" alt="" loading="lazy">` : x.local && x.local.has_art ? `<img src="${coverUrl(x.local, true)}" alt="" loading="lazy">` : icon('user');
-        return `<div class="sr-card artist" data-sri="${n}" tabindex="0" role="button"><div class="sr-pic">${pic}</div><b>${esc(x.name)}</b><small>${x.local ? 'On your shelf' : 'Artist'}</small></div>`;
+        return `<div class="sr-card artist" data-sri="${n}" tabindex="0" role="button"><div class="sr-pic">${pic}</div><b>${esc(x.name)}</b><small>${x.local ? 'In your library' : 'Artist'}</small></div>`;
       }
       if (x.kind === 'album') {
         const a = x.local, pic = a ? (a.has_art ? `<img src="${coverUrl(a, true)}" alt="" loading="lazy">` : `<i class="sr-fa" style="background:${esc(fallbackArt(a))}"></i>`) : `${icon('disc')}<img src="${x.cover ? this.img(x.cover) : `/api/slsk/art?artist=${encodeURIComponent(x.artist)}&album=${encodeURIComponent(x.title)}`}" alt="" loading="lazy" onerror="this.remove()">`;

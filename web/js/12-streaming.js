@@ -142,10 +142,10 @@ const Get = {
   },
 };
 /* An album saved from the stream: three songs at a time, kept aside until every song is in and then
-   put on the shelf together (so it never shows up half there). × stops it; "Keep what came" puts the
-   finished songs on the shelf as they are. */
+   put in the library together (so it never shows up half there). × stops it; "Keep what came" puts the
+   finished songs in the library as they are. */
 /* Albums from the streaming sources are downloaded by the server (so closing the window doesn't stop
-   them): three songs at a time into a holding folder, onto the shelf once all are in. */
+   them): three songs at a time into a holding folder, into the library once all are in. */
 const WebDl = {
   jobs: [], seen: new Map(),
   async album(p) {
@@ -164,7 +164,7 @@ const WebDl = {
   rowsHtml() {
     return this.jobs.filter((j) => j.state !== 'cancelled').map((j) => Downloads.row({ id: 'web:' + j.id, icon: 'cloud', title: j.album, sub: `${j.artist || ''} · streamed copies`, pct: (j.done / Math.max(1, j.total)) * 100,
       state: j.state === 'active' ? 'active' : j.state === 'held' ? 'failed' : 'done',
-      what: j.state === 'done' ? 'Done — on your shelf' : j.state === 'held' ? `${j.failed.length} song${j.failed.length === 1 ? '' : 's'} didn't come` : `${j.done} of ${j.total}`,
+      what: j.state === 'done' ? 'Done — in your library' : j.state === 'held' ? `${j.failed.length} song${j.failed.length === 1 ? '' : 's'} didn't come` : `${j.done} of ${j.total}`,
       held: j.state !== 'done' && j.done ? { got: j.done, waiting: j.state === 'active' } : null })).join('');
   },
 };
@@ -193,7 +193,7 @@ const Downloads = {
     return `<div class="dl-g ${j.cls || ''} ${j.state}" data-job="${esc(j.id)}" ${j.attrs || ''}><div class="dl-top"><b>${icon(j.icon)} ${esc(j.title)}</b><button class="icon-btn dl-x" ${j.x || `data-jobx="${esc(j.id)}"`} aria-label="Stop and remove">${icon('x')}</button></div>
       <div class="dl-sub">${j.sub}</div><div class="dl-bar"><i style="width:${(j.pct || 0).toFixed(1)}%"></i></div>
       <div class="dl-state">${j.what}${j.extra || ''}</div>
-      ${j.held ? `<div class="dl-held">${j.held.waiting ? 'Goes on your shelf when every song is in' : 'Not on your shelf until the rest come'} · <button class="linkish" data-jobkeep="${esc(j.id)}">Keep the ${j.held.got} that came</button></div>` : ''}</div>`;
+      ${j.held ? `<div class="dl-held">${j.held.waiting ? 'Goes in your library when every song is in' : 'Not in your library until the rest come'} · <button class="linkish" data-jobkeep="${esc(j.id)}">Keep the ${j.held.got} that came</button></div>` : ''}</div>`;
   },
 };
 /* A song that's downloading (or having its tags written) shows a ring where its length is; when it

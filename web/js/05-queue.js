@@ -51,7 +51,7 @@ const Q = {
     this.list.innerHTML = `<h4>Now playing</h4>${cur ? this.item(cur, P.idx, true) : '<p class="q-empty">Nothing playing.</p>'}
       <h4>${softAt === 0 ? '' : 'Next up'} ${rest && softAt !== 0 ? `<span>${rest} song${rest === 1 ? '' : 's'} · ${fmtLong(left)}</span>` : ''}</h4>
       <div class="q-next" id="qNext">${next.map((id, k) => (k === softAt ? `<h4 class="q-soft">${icon('radio')} Next from ${esc(P.softName || 'radio')}</h4>` : '') + this.item(S.tracks[id], P.idx + 1 + k)).join('')}
-        <div class="q-drop" id="qDrop">${rest ? 'Drop here' : 'Drop songs or CDs here'}</div></div>
+        <div class="q-drop" id="qDrop">${rest ? 'Drop here' : 'Drop songs or albums here'}</div></div>
       ${rest > next.length ? `<p class="q-empty">+ ${rest - next.length} more</p>` : ''}`;
   },
   remove(qi) { this.removeMany([qi]); },
@@ -296,7 +296,7 @@ addEventListener('dragend', () => DnD.end());
 // =====================================================================
 const Viz = { on: false, setTrack() {}, toggle() {}, resize() {} };
 $('#miniViz').onclick = () => toggleEq(undefined, $('#miniViz'));
-/* The CD Shelf name: back to the top of whatever you're looking at — or, from a playlist, back to your
+/* The Meowzter name: back to the top of whatever you're looking at — or, from a playlist, back to your
    albums the way you last had them. */
 $('.logo').addEventListener('click', () => {
   if (Stage.open) Stage.hide();

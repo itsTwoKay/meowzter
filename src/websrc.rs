@@ -1382,7 +1382,7 @@ struct KeepReq {
     dir: String,
 }
 /// Where an album waits while its songs come in (outside your library, so a half-done album never
-/// shows up on the shelf).
+/// shows up in the library).
 fn stage_dir(stage: &str) -> PathBuf {
     let clean: String = stage.chars().filter(|c| c.is_ascii_alphanumeric() || *c == '-' || *c == '_').take(60).collect();
     on().dir.join("staging").join(clean)
@@ -1453,7 +1453,7 @@ struct CommitReq {
 fn yes() -> bool {
     true
 }
-/// An album that's finished (or that you stopped and kept as it is): its songs move onto your shelf
+/// An album that's finished (or that you stopped and kept as it is): its songs move into your library
 /// together.
 async fn keep_commit(Json(r): Json<CommitReq>) -> Response {
     let res = tokio::task::spawn_blocking(move || -> Result<Value> {
@@ -1683,7 +1683,7 @@ fn download_to(url: &str, to: &PathBuf) -> Result<()> {
     std::fs::rename(part, to)?;
     Ok(())
 }
-/// yt-dlp and ffmpeg, in the background, the first time CD Shelf runs without them.
+/// yt-dlp and ffmpeg, in the background, the first time Meowzter runs without them.
 pub fn ensure_tools() {
     // YouTube Music's client details, fetched once now so the first song you stream doesn't wait for them
     if std::env::var("CDSHELF_NO_TOOLS").is_err() {
@@ -1829,7 +1829,7 @@ mod live_tests {
 // ---------------------------------------------------------------- whole albums, downloaded by the server
 
 /// An album fetched from the streaming sources: three songs at a time into a holding folder, onto
-/// the shelf once every song is in. It runs here, not in the window, so closing the window (or
+/// the library once every song is in. It runs here, not in the window, so closing the window (or
 /// reloading it) doesn't stop it.
 #[derive(Clone, serde::Serialize)]
 pub struct AlbumJob {
@@ -1931,7 +1931,7 @@ fn rand_u16() -> u16 {
     let _ = getrandom::getrandom(&mut b);
     u16::from_le_bytes(b)
 }
-/// `keep`: what came goes onto the shelf; otherwise it's stopped and thrown away.
+/// `keep`: what came goes into the library; otherwise it's stopped and thrown away.
 pub async fn album_end(id: &str, keep_it: bool) -> Value {
     let stage = {
         let mut l = ajobs().lock();

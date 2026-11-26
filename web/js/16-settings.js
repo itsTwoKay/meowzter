@@ -227,8 +227,8 @@ const Settings = {
             <input type="file" id="importIn" accept="application/json,.json" hidden>
           </div><p class="err" id="importErr"></p></section>
         <section class="set-sec"><h3>Keyboard</h3><div class="kbd-list">
-          <kbd>Ctrl K</kbd><span>Go to anything (albums, artists, songs, friends, actions)</span><kbd>Space</kbd><span>Play / pause</span><kbd>Ctrl ←/→</kbd><span>Previous / next song</span><kbd>← →</kbd><span>Seek 5 s · switch CDs when one is open</span>
-          <kbd>↑ ↓</kbd><span>Volume · turn the open case over</span><kbd>Enter</kbd><span>Open or close the case</span><kbd>/</kbd><span>Search</span><kbd>E</kbd><span>Edit tags of the open CD</span>
+          <kbd>Ctrl K</kbd><span>Go to anything (albums, artists, songs, friends, actions)</span><kbd>Space</kbd><span>Play / pause</span><kbd>Ctrl ←/→</kbd><span>Previous / next song</span><kbd>← →</kbd><span>Seek 5 s · switch albums when one is open</span>
+          <kbd>↑ ↓</kbd><span>Volume · turn the open case over</span><kbd>Enter</kbd><span>Open or close the album</span><kbd>/</kbd><span>Search</span><kbd>E</kbd><span>Edit tags of the open album</span>
           <kbd>Q</kbd><span>Queue</span><kbd>Ctrl T · Ctrl W</kbd><span>New tab · close tab</span><kbd>Ctrl Tab</kbd><span>Next tab</span><kbd>Alt ← →</kbd><span>Back · forward</span><kbd>L</kbd><span>Lyrics (full view)</span><kbd>F11 · F</kbd><span>Full screen</span><kbd>V</kbd><span>Equalizer</span><kbd>S</kbd><span>Shuffle</span><kbd>R</kbd><span>Repeat</span><kbd>M</kbd><span>Mute</span><kbd>Esc</kbd><span>Close</span></div></section>
       </div></div></div>`;
     this.renderRoots();
@@ -361,11 +361,11 @@ const Conns = {
     this.wasSyncing = !!sp?.sync?.running;
   },
   spHtml(st) {
-    if (!st) return `<p class="err">Couldn't ask the CD Shelf server about Spotify.</p>`;
+    if (!st) return `<p class="err">Couldn't ask the Meowzter server about Spotify.</p>`;
     const uri = `<div class="copy-row"><code>${esc(st.redirect_uri)}</code><button class="bubble small" data-copy="${esc(st.redirect_uri)}">${icon('copy')} Copy</button></div>`;
     const idRow = `<div class="copy-row"><input class="field" id="spClient" value="${esc(st.client_id || '')}" placeholder="Client ID (32 letters and numbers)" spellcheck="false" aria-label="Spotify Client ID"><button class="bubble small" data-sp="saveid">Save</button></div>`;
     if (!st.configured) {
-      return `<p class="muted set-note" style="margin-top:0">Bring the albums saved in your Spotify library onto the shelf. They show with a badge, open in Spotify, and an album you also have as files only shows once.</p>
+      return `<p class="muted set-note" style="margin-top:0">Bring the albums saved in your Spotify library into the library. They show with a badge, open in Spotify, and an album you also have as files only shows once.</p>
         <ol class="steps"><li>Sign in at <a href="https://developer.spotify.com/dashboard" target="_blank" rel="noopener">developer.spotify.com/dashboard</a> and create an app (any name; tick <b>Web API</b>).</li>
         <li>Add this as its Redirect URI:${uri}</li><li>Paste the app's Client ID:${idRow}</li></ol>
         <p class="muted set-note">Spotify's rules: the app's owner needs Premium, and an app can be used by up to 5 accounts you add under <i>User Management</i>.</p><p class="err" id="spErr"></p>`;
@@ -379,10 +379,10 @@ const Conns = {
       ${sync.error && !sync.running ? `<p class="err">${esc(sync.error)}</p>` : ''}
       ${st.connected && !st.playlist_access ? `<p class="muted set-note">To bring in your playlists too, Spotify needs you to sign in once more. <button class="linkish" data-sp="login">Connect again</button></p>` : ''}
       <div class="btn-row">${st.connected ? `<button class="bubble pink" data-sp="sync" ${sync.running ? 'disabled' : ''}>${icon('repeat')} Update now</button><button class="bubble" data-sp="disconnect">Disconnect</button><button class="bubble" data-sp="forget">Disconnect and remove albums</button>` : `<button class="bubble pink" data-sp="login">${icon('cloud')} Connect Spotify</button>`}</div>
-      <label class="check"><input type="checkbox" id="spShow" ${Spot.show() ? 'checked' : ''}> Show Spotify albums on the shelf</label>
+      <label class="check"><input type="checkbox" id="spShow" ${Spot.show() ? 'checked' : ''}> Show Spotify albums in the library</label>
       <div class="set-grid sp-badge-row"><span>Badge</span><div class="btn-row"><span class="sp-badge inline">${Spot.badge()}</span>
         <button class="bubble small" data-sp="badge">${icon('image')} Use Spotify's icon…</button>${st.badge ? '<button class="bubble small" data-sp="nobadge">Plain badge</button>' : ''}<input type="file" id="spBadgeIn" accept="image/png,image/svg+xml,image/webp" hidden></div></div>
-      <p class="muted set-note">CD Shelf doesn't include Spotify's logo. To show it on the covers, download the icon from Spotify's <a href="https://developer.spotify.com/documentation/design" target="_blank" rel="noopener">design guidelines</a> and choose it here.</p>
+      <p class="muted set-note">Meowzter doesn't include Spotify's logo. To show it on the covers, download the icon from Spotify's <a href="https://developer.spotify.com/documentation/design" target="_blank" rel="noopener">design guidelines</a> and choose it here.</p>
       <details class="tp-more"><summary>App details</summary><p class="muted set-note">Redirect URI registered on your Spotify app:</p>${uri}<p class="muted set-note">Client ID:</p>${idRow}</details><p class="err" id="spErr"></p>`;
   },
   slHtml(st) {
@@ -400,7 +400,7 @@ const Conns = {
     if (!st.managed) {
       const state = !st.configured ? '' : st.logged_in ? `<span class="dot on"></span>Connected to Soulseek through your slskd${st.username ? ` as <b>${esc(st.username)}</b>` : ''}` : `<span class="dot off"></span>${esc(st.error || 'Your slskd isn\'t answering')}`;
       return `${state ? `<p class="conn-line">${state}</p>` : ''}
-        ${st.can_manage === false ? '' : `<p class="muted set-note" style="margin-top:0">CD Shelf can run Soulseek for you in the background — just pick a name.</p><div class="btn-row"><button class="bubble pink" data-sl="getstarted">${icon('peers')} Set up Soulseek</button></div>`}
+        ${st.can_manage === false ? '' : `<p class="muted set-note" style="margin-top:0">Meowzter can run Soulseek for you in the background — just pick a name.</p><div class="btn-row"><button class="bubble pink" data-sl="getstarted">${icon('peers')} Set up Soulseek</button></div>`}
         ${own}<p class="err" id="slErr"></p>`;
     }
     const line = e.phase === 'download' ? `<span class="dot warn"></span>Getting the Soulseek engine… ${e.total ? Math.round((e.done / e.total) * 100) + '%' : ''}`
@@ -437,7 +437,7 @@ const Conns = {
       else if (sp === 'login') { const { url } = await api('/api/spotify/login', { method: 'POST' }); window.open(url, '_blank'); this.awaitLogin(); }
       else if (sp === 'sync') { await api('/api/spotify/sync', { method: 'POST' }); this.wasSyncing = true; this.render(); }
       else if (sp === 'disconnect' || sp === 'forget') {
-        if (sp === 'forget' && !(await Ask.confirm('Disconnect Spotify?', 'Its albums leave the shelf.', 'Disconnect', true))) return;
+        if (sp === 'forget' && !(await Ask.confirm('Disconnect Spotify?', 'Its albums leave the library.', 'Disconnect', true))) return;
         await api('/api/spotify/disconnect', { body: { forget: sp === 'forget' } });
         if (sp === 'forget') { await Spot.load(); renderSide(); renderMain(); }
         this.render();

@@ -1010,7 +1010,7 @@ pub fn same(a: &str, b: &str) -> bool {
     n(a) == n(b)
 }
 
-/// New albums, EPs and singles from the artists on your shelf (Deezer's catalogue): everything out in
+/// New albums, EPs and singles from the artists in your library (Deezer's catalogue): everything out in
 /// the last `days` days (60 unless asked), newest first. Each artist is looked up once a day.
 async fn releases(axum::extract::Query(q): axum::extract::Query<std::collections::HashMap<String, String>>) -> Response {
     let artists: Vec<String> = q.get("artists").map(|a| a.split('|').map(|x| x.trim().to_string()).filter(|x| !x.is_empty()).take(600).collect()).unwrap_or_default();

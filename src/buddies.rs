@@ -1,4 +1,4 @@
-//! Friends: other people running CD Shelf, linked by an invite code.
+//! Friends: other people running Meowzter, linked by an invite code.
 //!
 //! Each copy opens a second, small server (the "friends port", off until you turn Friends on) that
 //! answers only friends: every request carries the friend's id and the secret made for them when
@@ -128,7 +128,7 @@ pub struct Profile {
     #[serde(default)]
     pub v: u64,
 }
-/// The four digits after a name (jam#0423): the same everywhere for one copy of CD Shelf.
+/// The four digits after a name (jam#0423): the same everywhere for one copy of Meowzter.
 pub fn tag_of(id: &str) -> String {
     let n = u64::from_str_radix(id.get(..8).unwrap_or(id), 16).unwrap_or_else(|_| id.bytes().fold(7u64, |h, b| h.wrapping_mul(31).wrapping_add(b as u64)));
     format!("{:04}", n % 10_000)
@@ -676,7 +676,7 @@ fn add_request(code: &str, via: &str, user: &str) -> Result<Value> {
     save();
     Ok(out)
 }
-/// "Do you know name#1234?" — asked of friends, to find someone by their CD Shelf name.
+/// "Do you know name#1234?" — asked of friends, to find someone by their Meowzter name.
 async fn p_whois(h: HeaderMap, axum::extract::Query(q): axum::extract::Query<HashMap<String, String>>) -> Response {
     if who(&h).is_none() {
         return deny();
@@ -1039,7 +1039,7 @@ fn upnp_map(port: u16) -> Result<String> {
     use igd_next::{search_gateway, PortMappingProtocol, SearchOptions};
     let gw = search_gateway(SearchOptions { timeout: Some(Duration::from_secs(4)), ..Default::default() }).map_err(|_| anyhow!("The router didn't answer (UPnP is off on it, or it has none)"))?;
     let ip = local_ip().ok_or_else(|| anyhow!("No network"))?;
-    gw.add_port(PortMappingProtocol::TCP, port, std::net::SocketAddr::new(ip, port), 3600, "CD Shelf friends").map_err(|e| anyhow!("The router wouldn't open the port ({e})"))?;
+    gw.add_port(PortMappingProtocol::TCP, port, std::net::SocketAddr::new(ip, port), 3600, "Meowzter friends").map_err(|e| anyhow!("The router wouldn't open the port ({e})"))?;
     let ext = gw.get_external_ip().map_err(|e| anyhow!("The router opened the port but won't say its address ({e})"))?;
     Ok(format!("{ext}:{port}"))
 }
@@ -1622,9 +1622,9 @@ async fn party_join(Json(r): Json<Value>) -> Response {
     }
     Json(json!({ "ok": true, "host": host })).into_response()
 }
-/// Ask someone to be your friend by their name: a CD Shelf name (name#1234) is looked for among your
+/// Ask someone to be your friend by their name: a Meowzter name (name#1234) is looked for among your
 /// friends' friends and asked directly; anything else is taken as a Soulseek name, and the page sends
-/// the request there as a message (their CD Shelf picks it up).
+/// the request there as a message (their Meowzter picks it up).
 async fn request_send(Json(r): Json<Value>) -> Response {
     let to = r["to"].as_str().unwrap_or_default().trim().to_string();
     if to.is_empty() {
@@ -1666,7 +1666,7 @@ async fn request_send(Json(r): Json<Value>) -> Response {
             }
         }
         if !wtag.is_empty() {
-            // a CD Shelf name nobody you know knows: maybe it's also their Soulseek name
+            // a Meowzter name nobody you know knows: maybe it's also their Soulseek name
             return Ok(json!({ "sent": "slsk", "user": to.split('#').next().unwrap_or(&to).trim(), "code": code, "unsure": true }));
         }
         Ok(json!({ "sent": "slsk", "user": to, "code": code }))

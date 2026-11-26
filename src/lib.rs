@@ -1,4 +1,4 @@
-//! CD Shelf — a music player that shelves your library as 3D jewel cases.
+//! Meowzter — a music player for your local library.
 
 pub mod db;
 mod library;

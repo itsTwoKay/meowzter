@@ -160,7 +160,7 @@ async fn page() -> Html<&'static str> {
     Html(PAGE)
 }
 const PAGE: &str = r##"<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#0d0d10"><title>CD Shelf remote</title><style>
+<meta name="theme-color" content="#0d0d10"><title>Meowzter remote</title><style>
 *{box-sizing:border-box;margin:0;border-radius:0}body{background:#0d0d10;color:#f2f2f5;font:16px/1.35 system-ui,-apple-system,Segoe UI,sans-serif;min-height:100vh;display:flex;flex-direction:column;padding:max(18px,env(safe-area-inset-top)) 18px 24px}
 #art{width:100%;aspect-ratio:1;background:#1c1c22 center/cover no-repeat;border:1px solid #2a2a33}
 h1{font-size:22px;margin-top:18px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}p{color:#a3a3ad;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -174,7 +174,7 @@ button svg{width:34px;height:34px;fill:currentColor}#pp svg{width:58px;height:58
 <div class="ctl"><button id="prev" aria-label="Previous"><svg viewBox="0 0 24 24"><path d="M6 6h2v12H6zM9.5 12 18 6v12z"/></svg></button>
 <button id="pp" aria-label="Play or pause"><svg viewBox="0 0 24 24" id="ppi"><path d="M8 5v14l11-7z"/></svg></button>
 <button id="next" aria-label="Next"><svg viewBox="0 0 24 24"><path d="M16 6h2v12h-2zM6 18l8.5-6L6 6z"/></svg></button></div>
-<input type="range" id="vol" min="0" max="100" aria-label="Volume"><p class="off" id="off" hidden>CD Shelf isn't answering — is it open?</p>
+<input type="range" id="vol" min="0" max="100" aria-label="Volume"><p class="off" id="off" hidden>Meowzter isn't answering — is it open?</p>
 <script>
 const k=new URLSearchParams(location.search).get('k'),$=s=>document.getElementById(s);let st={},artKey='',dragging=false;
 const fmt=s=>{s=Math.max(0,s|0);return (s/60|0)+':'+String(s%60).padStart(2,'0')};

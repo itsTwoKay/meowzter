@@ -1,4 +1,4 @@
-# Builds CD Shelf for Windows, macOS and Linux on every push, runs the tests, and starts each build
+# Builds Meowzter for Windows, macOS and Linux on every push, runs the tests, and starts each build
 # once to check it answers. A tag like v26 also publishes the builds as a release — which is where
 # the app's own updater looks (the repository is baked in as CDSHELF_UPDATE_REPO).
 name: build
@@ -46,7 +46,7 @@ jobs:
           CDSHELF_NO_TOOLS=1 CDSHELF_NO_UPNP=1 CDSHELF_DATA=smoke-data "$EXE" smoke-lib --port 7790 --no-open &
           for i in $(seq 1 60); do curl -sf http://127.0.0.1:7790/api/library > lib.json && break; sleep 1; done
           grep -q albums lib.json
-          curl -sf http://127.0.0.1:7790/ | grep -qi "cd shelf"
+          curl -sf http://127.0.0.1:7790/ | grep -qi "meowzter"
           curl -sf http://127.0.0.1:7790/api/downloads > /dev/null
       - name: Full test suite (Linux)
         if: runner.os == 'Linux'

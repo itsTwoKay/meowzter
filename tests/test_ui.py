@@ -38,7 +38,7 @@ async def main():
         await pa.evaluate("cdshelf.Settings.open('remote')"); await pa.wait_for_timeout(1200)
         check("settings: crossfade", await pa.evaluate("!!document.querySelector('#xfSet')"))
         check("settings: scrobbling", await pa.evaluate("!!document.querySelector('#scrBox .set-grid')"))
-        check("settings: about", await pa.evaluate("/CD Shelf/.test(document.querySelector('#updBox')?.textContent || '')"))
+        check("settings: about", await pa.evaluate("/Meowzter/.test(document.querySelector('#updBox')?.textContent || '')"))
         await pa.evaluate("document.querySelector('[data-rmshow]').click()"); await pa.wait_for_timeout(1200)
         check("phone remote QR", await pa.evaluate("!!document.querySelector('.rm-qr svg')"))
         url = await pa.evaluate("document.querySelector('.rm-url')?.textContent || ''")
