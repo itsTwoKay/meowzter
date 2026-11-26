@@ -172,6 +172,10 @@ const Slsk = {
 const SlskTab = {
   on: false, mounted: false, status: null, nodes: new Map(), order: [],
   show() {
+    // (v29) from an open album (or the full-screen lyrics): it's put away, so you land on the Search page
+    // itself — even when Search was the tab underneath
+    if (Stage.open) Stage.hide();
+    if (Fsl.open) Fsl.toggle(false);
     if (this.on) return;
     if (!POP) Tabs.save();
     TagTab.hide();

@@ -298,49 +298,79 @@ const Search = {
 /** Albums and playlists found online, opened without being saved (a few are remembered). */
 const WebPl = {
   list: LS.get('webpl', []) || [],
-  get(id) { return this.list.find((p) => p.id === id); },
+  /** (v29) albums opened before their songs are known (not saved; gone once found) */
+  wait: new Map(),
+  get(id) { return this.list.find((p) => p.id === id) || this.wait.get(id); },
   put(p) { this.list = [p, ...this.list.filter((x) => x.id !== p.id)].slice(0, 6); LS.set('webpl', this.list); },
   show(p, newTab) {
     this.put(p);
     if (SlskTab.on) SlskTab.hide(); if (TagTab.on) TagTab.hide(); if (Stage.open) Stage.hide();
     Tabs.open({ source: { kind: 'webpl', id: p.id }, view: 'songs' });
   },
-  async albumData(x) {
+  async albumData(x, quiet) {
     const id = 'dza' + (x.id || x.yt || hashNum(`${x.artist}|${x.title}`).toString(36));
-    if (this.get(id)) return this.get(id);
+    const known = this.list.find((p) => p.id === id); if (known) return known; // (not one still being looked up)
     const ask = (title, useIds) => api(`/api/release/tracks?${useIds && x.id ? `id=${x.id}&` : ''}${useIds && x.yt ? `yt=${encodeURIComponent(x.yt)}&` : ''}artist=${encodeURIComponent(firstArtist(x.artist || ''))}&album=${encodeURIComponent(title)}`).catch(() => null);
     let d = await ask(x.title, true);
     // another edition of it ("Collector's Edition", "Deluxe", "Remastered"…): the album itself instead
     if (!d?.tracks?.length && albumBase(x.title) !== x.title) d = await ask(albumBase(x.title), false);
-    if (!d?.tracks?.length) { toast.err('Couldn’t find its songs'); return null; }
+    if (!d?.tracks?.length) { if (!quiet) toast.err('Couldn’t find its songs'); return null; }
     const cover = x.cover || d.cover || '';
     const p = { id, name: d.title || x.title, service: 'deezer', kind: 'album', owner: d.artist || x.artist, image: cover, url: x.url || '', year: d.year,
       tracks: d.tracks.map((t) => ({ title: t.title, artist: t.artist || d.artist || x.artist, album: d.title || x.title, ms: t.ms, thumb: cover, src: t.src || '', id: t.id || '' })) };
     this.put(p); return p;
   },
-  async album(x, newTab) { const p = await this.albumData(x); if (p) this.show(p, newTab); },
+  /** (v29) An album as a song list: its tab opens at once (title, artist, cover, boxes for the songs),
+      and the songs fade in when they've been found. */
+  async album(x, newTab) {
+    const id = 'dza' + (x.id || x.yt || hashNum(`${x.artist}|${x.title}`).toString(36));
+    if (this.list.find((p) => p.id === id)) return this.show(this.get(id), newTab);
+    const pend = { id, name: x.title || 'Album', service: 'deezer', kind: 'album', owner: x.artist || '', image: x.cover || '', tracks: [], pending: true };
+    this.wait.set(id, pend);
+    if (SlskTab.on) SlskTab.hide(); if (TagTab.on) TagTab.hide(); if (Stage.open) Stage.hide();
+    Tabs.open({ source: { kind: 'webpl', id }, view: 'songs' });
+    const p = await this.albumData(x, true).catch(() => null);
+    const here = () => S.source.kind === 'webpl' && S.source.id === id && !SlskTab.on && !TagTab.on;
+    if (!p) { pend.pending = 'none'; if (here()) renderMain(); return; }
+    this.wait.delete(id);
+    if (here()) { renderMain(); for (const el of $$('#splList, .spl-meta, .spl-head .stage-actions')) el.classList.add('fade-in'); Tabs.render(); }
+  },
   /** An album you don't have, in the album view like your own (the list view is for search results). */
   async stage(x, fromEl) {
     // yours, if it turns out you have it
     const mine = x.artist && Have.album(x.artist, x.title); if (mine) return Stage.show(mine, fromEl);
-    let p = x.url && !x.id && !x.yt ? await this.linkData({ url: x.url, type: 'album', cover: x.cover }) : await this.albumData(x).catch(() => null);
+    // (v29) the album view opens at once, with what's already known (title, artist, cover) and boxes
+    // where the songs go; the songs fade in when they've been found. Nothing waits on the internet.
+    const id = 'vx:' + hashNum(`${norm(firstArtist(x.artist || ''))}|${norm(x.title || '')}`).toString(36);
+    let A = S.albumById.get(id);
+    const fresh = !A || !(A.sp?.tracks?.length);
+    if (!A) {
+      const img = bigImg(x.cover || '');
+      A = { id, title: x.title || '', artist: x.artist || '', year: x.year || '', remote: 'web', has_art: !!img, art_v: 0, tracks: [], duration: 0,
+        sp: { tracks: [], image: x.cover || '', album_type: '', service: '', pending: true } };
+      if (img) ArtNow.m.set(id, img.startsWith('/') ? img : `/api/spotify/img?u=${encodeURIComponent(img)}`);
+      S.albumById.set(id, A);
+    }
+    if (fresh) A.sp.pending = true;
+    Stage.show(A, fromEl);
+    if (!fresh) return;
+    let p = x.url && !x.id && !x.yt ? await this.linkData({ url: x.url, type: 'album', cover: x.cover }).catch(() => null) : await this.albumData(x, true).catch(() => null);
     // not found online: the songs of it that are in the queue (a streamed album you're playing) still make its page
     if (!p && x.title) {
       const k = norm(x.title), have = P.queue.map((id) => S.tracks[id]).filter((t) => t && norm((t.meta || t).album || '') === k);
       if (have.length) p = { name: x.title, owner: x.artist, image: x.cover, kind: 'album', tracks: have.map((t, i) => { const m = t.meta || t; return { title: m.title || t.title, artist: m.artist || t.artist, ms: m.ms || (t.duration || 0) * 1000, no: m.no || i + 1, src: m.src || '', id: m.id || '', url: m.url || '' }; }) };
     }
-    if (!p) return;
-    const id = 'vx:' + hashNum(`${norm(firstArtist(p.owner || x.artist || ''))}|${norm(p.name)}`).toString(36);
-    let A = S.albumById.get(id);
-    if (!A) {
-      const img = bigImg(p.image || x.cover || '');
-      const ts = p.tracks.map((t, i) => ({ title: t.title, artist: t.artist || p.owner, ms: t.ms || 0, no: t.no || i + 1, disc: t.disc || 1, src: t.src || '', id: t.id || '', url: t.url || '' }));
-      A = { id, title: p.name, artist: p.owner || x.artist || '', year: p.year || '', remote: 'web', has_art: !!img, art_v: 0, tracks: [], duration: ts.reduce((n, t) => n + t.ms / 1000, 0),
-        sp: { tracks: ts, image: p.image || x.cover || '', album_type: p.kind === 'album' ? 'album' : '', service: p.service } };
-      if (img) ArtNow.m.set(id, img.startsWith('/') ? img : `/api/spotify/img?u=${encodeURIComponent(img)}`);
-      S.albumById.set(id, A);
+    if (!p) { A.sp.pending = 'none'; if (Stage.album === A) { Stage.renderInfo(); Stage.fadeInfo(); } return; }
+    const ts = p.tracks.map((t, i) => ({ title: t.title, artist: t.artist || p.owner, ms: t.ms || 0, no: t.no || i + 1, disc: t.disc || 1, src: t.src || '', id: t.id || '', url: t.url || '' }));
+    Object.assign(A, { title: p.name || A.title, artist: p.owner || A.artist, year: p.year || A.year, duration: ts.reduce((n, t) => n + t.ms / 1000, 0) });
+    A.sp = { tracks: ts, image: p.image || x.cover || '', album_type: p.kind === 'album' ? 'album' : '', service: p.service, pending: false };
+    // a cover only the lookup knew: in now, faded in like any late cover
+    const img = bigImg(p.image || '');
+    if (img && !A.has_art) {
+      A.has_art = true; ArtNow.m.set(id, img.startsWith('/') ? img : `/api/spotify/img?u=${encodeURIComponent(img)}`);
+      if (Stage.album === A) { Backdrop.id = null; Backdrop.set(A); Stage.gl?.setAlbum?.(Stage.caseData(A), coverUrl(A), null); Tint.apply(); }
     }
-    Stage.show(A, fromEl);
+    if (Stage.album === A) { Stage.renderInfo(); Stage.fadeInfo(); }
   },
   /** A set or playlist by its link (a SoundCloud artist's albums and playlists). */
   async linkData(x) {

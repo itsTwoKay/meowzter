@@ -155,13 +155,16 @@ const DockArt = {
   },
 };
 const ArtNow = {
-  m: new Map(),
+  m: new Map(), v: new Map(),
   set(ids, url) {
     if (POP) { Remote.post({ type: 'artnow', ids, url }); return; }
     const albums = new Set(ids.map((id) => S.tracks[id]?.album_id).filter(Boolean));
-    for (const id of albums) { this.m.set(id, url); const a = S.albumById.get(id); if (a) a.has_art = true; }
+    for (const id of albums) { this.m.set(id, url); this.v.set(id, (this.v.get(id) || 0) + 1); const a = S.albumById.get(id); if (a) a.has_art = true; }
     renderMain();
-    if (Stage.open && albums.has(Stage.album?.id)) Stage.setAlbum(Stage.album);
+    // (v29) the open album: the new cover cross-fades in where the old one was, the backdrop and the
+    // app's colours follow it (the moment its colours are worked out)
+    if (Stage.open && albums.has(Stage.album?.id)) Stage.coverChanged(Stage.album);
+    const cur = P.current?.(); if (cur && albums.has(cur.album_id)) { DockArt.set(cur, S.albumById.get(cur.album_id)); Tint.apply(); }
     if (Q.open || Q.peek) Q.render();
   },
   clear() { this.m.clear(); },
@@ -223,10 +226,13 @@ const albumOf = (tid) => S.albumById.get(S.tracks[tid]?.album_id);
 // ---------------------------------------------------------------- album colours (sampled from cover art)
 const colorQ = []; let colorBusy = 0; const colorWaiters = new Map();
 const saveColors = debounce(() => LS.set('colors', S.colors), 800);
-function colorKey(a) { return a.id + ':' + a.art_v; }
+/** Which picture an album's colours (and blurred backdrop) were made from: changes when its cover does —
+    a new file, or (v29) a cover you've just picked, before the file has been rewritten. */
+function colorKey(a) { const n = ArtNow.v.get(a.id); return a.id + ':' + a.art_v + (n ? ':p' + n : ''); }
 function knownColor(a) {
   // no cover: the same made-up colour the placeholder art uses, with a background tone to match
-  if (!a.has_art) { const hue = hashNum(a.id) % 360; return { v: 2, c: `hsl(${hue} 70% 72%)`, t: '#1b1640', hue, sat: .7, lum: .72, bh: hue, bs: .45, bl: .55 }; }
+  // (v29) a missing cover is the grey record picture: grey colours (the plain theme), no made-up hue
+  if (!a.has_art) return { v: 2, c: '#4b4b4b', t: '#ffffff', hue: 0, sat: 0, lum: .3, bh: 0, bs: 0, bl: .3 };
   const c = S.colors[colorKey(a)];
   return c && c.v === 2 ? c : null; // older entries lack the dominant colour — sample again
 }
@@ -358,7 +364,7 @@ async function loadLibrary() {
       const artChanged = fresh.art_v !== old.art_v || fresh.has_art !== old.has_art;
       fresh._sig = sig(fresh); Stage.album = fresh;
       if (!Stage.lyrics) { const sc = $('.tracklist', Stage.info)?.scrollTop || 0; Stage.renderInfo(); Stage.syncPlaying?.(); const tl = $('.tracklist', Stage.info); if (tl) tl.scrollTop = sc; }
-      if (artChanged) { Stage.gl?.swap?.(Stage.caseData(fresh), coverUrl(fresh, FLAT ? 'large' : false), 1, FLAT ? coverUrl(fresh, true) : null); Backdrop.id = null; Backdrop.set(fresh); Tint.key = '?'; Tint.apply(); }
+      if (artChanged) Stage.coverChanged(fresh);
     } else if (fresh === old || fresh) (fresh || old)._sig = sig(fresh || old);
   }
   const cur = P.current?.(); if (cur) DockArt.set(cur, S.albumById.get(cur.album_id));
@@ -1221,7 +1227,7 @@ const Tint = {
     const k = a && knownColor(a);
     if (a && !k) { wantColor(a, () => this.apply()); return; } // keep the current colours until the new ones are known
     const grey = k && (k.bs < 0.1 || (k.bl < 0.06 && k.bs < 0.3));
-    const key = !k || grey ? null : a.id;
+    const key = !k || grey ? null : colorKey(a); // (a new cover is a new palette)
     const tk = key && key + (Theme.dark ? ':d' : ':l');
     if (tk === this.key) return;
     this.key = tk;
@@ -2092,6 +2098,14 @@ function renderSpPlaylist(main) {
   renderStreamPlaylist(main, p && { ...p, service: 'spotify', bid: 'sp:' + p.id }, false);
 }
 function renderStreamPlaylist(main, p, imported) {
+  // (v29) an album still being looked up: its page is already here, the songs as boxes until they come
+  if (p?.pending) {
+    const u = p.image ? bigImg(p.image) : '', src = u && (u.startsWith('/') ? u : `/api/spotify/img?u=${encodeURIComponent(u)}`);
+    main.innerHTML = `<div class="spl-head"><div class="spl-art">${src ? `<img src="${src}" alt="" decoding="async">` : ''}</div>
+      <div class="spl-id"><small>Album</small><h1>${esc(p.name)}</h1><p class="spl-meta">${p.pending === 'none' ? 'Couldn’t find its songs.' : p.owner ? artistLinks(p.owner) : ''}</p></div></div>
+      <div class="art-list">${p.pending === true ? Skel.rows(10) : ''}</div>`;
+    return;
+  }
   if (!p) { main.innerHTML = headerHtml('Playlist', '') + `<p class="muted">This playlist isn’t here any more. ${imported ? 'Import it again from the + next to “Streaming playlists”.' : 'Update it in Settings → Spotify.'}</p>`; return; }
   const radio = imported === 'radio', web = imported === 'web', shared = imported === 'shared';
   const overlay = !radio && !web && !shared && imported !== true; // Spotify playlists and Liked Songs keep our order on top of theirs

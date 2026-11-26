@@ -33,14 +33,18 @@ class FlatStage {
     if (!url) { this.img.removeAttribute('src'); this.el.classList.add('noart'); return Promise.resolve(); }
     this.el.classList.remove('noart');
     const img = this.img, k = this.key;
+    // (v29) the album opens before its cover is decoded: a quiet box shows where it goes, and the
+    // cover fades in over it the moment it's ready (no fade when it's the same album again)
+    if (img.dataset.k !== k) { img.dataset.k = k; img.classList.add('pending'); }
+    const shown = () => { if (this.key === k) img.classList.remove('pending'); };
     const decoded = (src) => { const im = new Image(); im.decoding = 'async'; im.src = src; return im.decode().then(() => im, () => null); };
     const big = decoded(url);
     const first = small ? Promise.race([decoded(small), new Promise((r) => setTimeout(r, 160))]) : big;
     return first.then((im) => {
       if (this.key !== k) return;
-      if (im) img.src = im.src;
-      if (small) big.then((b) => { if (b && this.key === k) img.src = b.src; });
-      else if (!im) return new Promise((res) => { img.onload = img.onerror = () => res(); img.src = url; });
+      if (im) { img.src = im.src; shown(); }
+      if (small) big.then((b) => { if (b && this.key === k) { img.src = b.src; shown(); } else if (!im) shown(); });
+      else if (!im) return new Promise((res) => { img.onload = img.onerror = () => { shown(); res(); }; img.src = url; });
     });
   }
   async setAlbum(cd, url, small) { this.loading = true; const k = (this.key = url + cd.id); await this.load(url, cd.bg, small); if (this.key === k) this.loading = false; }
@@ -96,6 +100,17 @@ const Stage = {
     const u = coverUrl(a, 'large'); if (u) { const im = new Image(); im.decoding = 'async'; im.src = u; im.decode().catch(() => {}); }
     Blur.get(a); if (a.has_art && !knownColor(a)) wantColor(a, () => {});
   },
+  /** (v29) The open album's cover was replaced: the new one cross-fades in exactly where the old one
+      is (no slide), the backdrop washes over to it, and the app's colours follow. */
+  coverChanged(a) {
+    if (!this.open || !a || this.album?.id !== a.id) return;
+    this.album = a;
+    this.gl?.swap?.(this.caseData(a), coverUrl(a, FLAT ? 'large' : false), 0, FLAT ? coverUrl(a, true) : null);
+    Backdrop.id = null; Backdrop.set(a);
+    Tint.apply();
+  },
+  /** (v29) Details that arrive after the page opened fade in over the boxes that held their place. */
+  fadeInfo() { const el = this.info; el.classList.remove('info-in'); void el.offsetWidth; el.classList.add('info-in'); },
   renderInfo() {
     if (this.album.remote) return this.renderRemote();
     const a = this.album, ts = a.tracks.map((id) => S.tracks[id]);
@@ -133,8 +148,10 @@ const Stage = {
   /** A Spotify album: everything about it, but it opens in Spotify rather than playing here. */
   renderRemote() {
     const a = this.album, x = a.sp, ts = x.tracks || [];
+    // (v29) still being looked up: the page is already open, with boxes where the songs will be
+    const pend = x.pending === true;
     const multi = new Set(ts.map((t) => t.disc || 1)).size > 1;
-    let rows = '', lastDisc = null;
+    let rows = pend ? Skel.rows(8) : x.pending === 'none' ? '<p class="muted al-none">Couldn’t find its songs.</p>' : '', lastDisc = null;
     ts.forEach((t, i) => {
       if (multi && t.disc !== lastDisc) { rows += `<div class="tl-disc">Disc ${t.disc || 1}</div>`; lastDisc = t.disc; }
       const m = { artist: t.artist || a.artist, title: t.title }, have = Have.song(m), wid = have ? '' : Stream.id(m), st = wid ? Stream.state(S.tracks[wid]) : '';
@@ -143,10 +160,10 @@ const Stage = {
     });
     const kind = { album: 'Album', single: 'Single', compilation: 'Compilation' }[x.album_type] || '';
     const added = x.added_at ? new Date(x.added_at * 1000).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' }) : '';
-    const top = [a.artist, a.year, `${ts.length} track${ts.length === 1 ? '' : 's'}`].filter(Boolean).map(esc).join(' - ');
-    const meta = [kind, x.release_date && x.release_date.length > 4 ? x.release_date : '', fmtLong(a.duration), added ? `saved ${added}` : ''].filter(Boolean).map(esc).join(' · ');
+    const top = [a.artist, a.year, pend ? '' : `${ts.length} track${ts.length === 1 ? '' : 's'}`].filter(Boolean).map(esc).join(' - ');
+    const meta = pend ? '' : [kind, x.release_date && x.release_date.length > 4 ? x.release_date : '', fmtLong(a.duration), added ? `saved ${added}` : ''].filter(Boolean).map(esc).join(' · ');
     this.info.innerHTML = `<div class="al-top">${this.artistLink(a.artist)}${top.slice(esc(a.artist || '').length)}</div><h2 class="al-title">${esc(a.title)}</h2><div class="meta">${meta}</div>
-      ${a.remote === 'web' ? `<div class="sp-where">${((n) => (n ? `${n} of these on this computer — the rest stream` : 'Streams — not on this computer'))(ts.filter((t) => Have.song({ artist: t.artist || a.artist, title: t.title })).length)}</div>` : `<div class="sp-where"><span class="sp-badge inline">${Spot.badge()}</span>In your Spotify library — not on this computer</div>`}
+      ${a.remote === 'web' && pend ? '<div class="sp-where"><i class="sk-b sk-s" style="width:180px"></i></div>' : a.remote === 'web' ? `<div class="sp-where">${((n) => (n ? `${n} of these on this computer — the rest stream` : 'Streams — not on this computer'))(ts.filter((t) => Have.song({ artist: t.artist || a.artist, title: t.title })).length)}</div>` : `<div class="sp-where"><span class="sp-badge inline">${Spot.badge()}</span>In your Spotify library — not on this computer</div>`}
       <div class="stage-actions">
         <button class="bubble pink" data-act="rplay">${icon('play')} Play</button>
         <button class="bubble" data-act="rshuffle">${icon('shuffle')} Shuffle</button>
@@ -197,8 +214,9 @@ const Stage = {
     if (gl) {
       if (!knownColor(a) && a.has_art) wantColor(a, () => { if (this.album === a) gl.recolor(this.caseData(a)); });
       const loaded = gl.setAlbum(this.caseData(a), coverUrl(a, FLAT ? 'large' : false), FLAT ? coverUrl(a, true) : null);
-      // never waits for ever: a cover that doesn't load opens the album anyway
-      await Promise.race([loaded, new Promise((r) => setTimeout(r, FLAT ? 1200 : 400))]).catch(() => {});
+      // (v29) opens at once: a cover that's already decoded is there in the first frame; one that isn't
+      // fades in over its box when it arrives (the 3D case waits a touch longer for its texture)
+      await Promise.race([loaded, new Promise((r) => setTimeout(r, FLAT ? 60 : 150))]).catch(() => {});
       if (!this.open || this.album !== a) return;
     }
     this.el.hidden = false;
@@ -248,6 +266,10 @@ const Stage = {
   async hide() {
     if (!this.open) return;
     this.open = false;
+    // (v29) keys go straight back to the page (Page Down, arrows, Space scroll it at once), not to a
+    // button of the album that's fading out
+    const ae = document.activeElement;
+    if (ae && this.el.contains(ae)) { const back = this.fromEl?.isConnected ? this.fromEl : $('#main'); back.focus?.({ preventScroll: true }); if (document.activeElement === ae) ae.blur(); }
     this.el.classList.remove('on'); document.body.classList.remove('stage-open');
     $('#lyricsBtn').setAttribute('aria-pressed', false);
     Tint.later(0); // back to the playing album's colours, starting now
@@ -368,7 +390,7 @@ const Blur = {
   },
   get(a) {
     if (!a) return Promise.resolve(null);
-    const k = `${a.id}_${a.art_v}`;
+    const k = colorKey(a);
     if (this.cache.has(k)) return Promise.resolve(this.cache.get(k));
     if (this.loading.has(k)) return this.loading.get(k);
     const job = new Promise((res) => {
