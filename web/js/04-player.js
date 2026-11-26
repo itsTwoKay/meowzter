@@ -172,6 +172,14 @@ const P = {
     }
     this.saveQ(); Drawers.renderQueue();
   },
+  /** (v29) The queue's shuffle button: what's still to come, in a new order; the song playing carries on. */
+  shuffleUpcoming() {
+    const head = this.queue.slice(0, this.idx + 1), rest = this.queue.slice(this.idx + 1);
+    if (rest.length < 2) return;
+    this.queue = head.concat(SmartShuffle.order(rest));
+    if (this.soft >= 0) this.setSoft(-1); // radio songs are mixed in with the rest now
+    this.saveQ(); Q.render();
+  },
   cycleRepeat() {
     this.repeat = { off: 'all', all: 'one', one: 'off' }[this.repeat]; LS.set('repeat', this.repeat);
     this.syncRepeat(); toast(`Repeat: ${{ off: 'off', all: 'whole queue', one: 'this song' }[this.repeat]}`);

@@ -1150,6 +1150,7 @@ const Theme = {
     if (S.view === 'crate') requestAnimationFrame(placeCrateFade);
     Crate?.setTheme(dark);
     Tint.key = '?'; Tint.apply();
+    if (typeof Remote !== 'undefined') Remote.look();
   },
   set(p) { this.pref = p; LS.set('theme2', p); this.apply(); $$('[data-themeset]').forEach((x) => x.setAttribute('aria-pressed', x.dataset.themeset === p)); },
   toggle() { this.set(this.dark ? 'light' : 'dark'); },
@@ -1223,6 +1224,8 @@ const Tint = {
     return v;
   },
   apply() {
+    // (v29) a separate window wears the main window's colours (sent with every change), not its own
+    if (POP) return this.adopt(this.target, true);
     const html = document.documentElement, root = html.style, a = this.on ? this.album() : null;
     const k = a && knownColor(a);
     if (a && !k) { wantColor(a, () => this.apply()); return; } // keep the current colours until the new ones are known
@@ -1231,13 +1234,15 @@ const Tint = {
     const tk = key && key + (Theme.dark ? ':d' : ':l');
     if (tk === this.key) return;
     this.key = tk;
+    this.target = key ? this.palette(k, Theme.dark) : null;
+    if (typeof Remote !== 'undefined') Remote.look();
     if (!key) {
       // back to the plain theme: glide to its colours, then hand them back to the stylesheet
       const from = this.now(); cancelAnimationFrame(this.raf); this.shown = null; this.VARS.forEach((n) => root.removeProperty(n));
       const to = this.now(); html.classList.remove('tinted'); this.floor = this.FLOOR; Crate?.setFloor(this.floor);
       return this.glide(from, to, () => this.VARS.forEach((n) => root.removeProperty(n)));
     }
-    const v = this.palette(k, Theme.dark);
+    const v = this.target;
     html.classList.add('tinted');
     this.floor = this.css(v['--bg']); Crate?.setFloor(this.floor);
     this.glide(this.now(), v);
@@ -1318,6 +1323,20 @@ const Tint = {
     this.raf = requestAnimationFrame(step);
   },
   set(on) { this.on = on; LS.set('tint', on); this.key = '?'; this.apply(); },
+  /** (v29) A separate window: take the palette the main window is wearing (null: the plain theme). */
+  adopt(to, again) {
+    const html = document.documentElement, root = html.style;
+    const k = to ? JSON.stringify(to) : null;
+    if (!again && k === this.adopted) return;
+    this.adopted = k; this.target = to || null;
+    if (!to) {
+      const from = this.now(); cancelAnimationFrame(this.raf); this.shown = null; this.VARS.forEach((n) => root.removeProperty(n));
+      const plain = this.now(); html.classList.remove('tinted');
+      return this.glide(from, plain, () => this.VARS.forEach((n) => root.removeProperty(n)));
+    }
+    html.classList.add('tinted');
+    this.glide(this.now(), to);
+  },
   /** Change colours a little later (or now, for 0): used while an album fades in or out. */
   later(ms) { clearTimeout(this.lt); if (!ms) return this.apply(); this.lt = setTimeout(() => this.apply(), ms); },
 };

@@ -47,7 +47,7 @@ const Remote = {
     if (!this.ch) return;
     this.ch.onmessage = (e) => {
       const m = e.data || {};
-      if (m.type === 'hello') this.publish();
+      if (m.type === 'hello') { this.qsig = null; this.publish(); this.look(); }
       else if (m.type === 'cmd') this.run(m);
       else if (m.type === 'jobs') { Jobs.expect = true; Jobs.watch(); }
       else if (m.type === 'artnow') ArtNow.set(m.ids, m.url);
@@ -59,8 +59,26 @@ const Remote = {
   publish() {
     const a = P.audio;
     this.post({ type: 'state', track: P.current()?.id || null, playing: !a.paused, time: a.currentTime || 0, dur: a.duration || 0, at: Date.now(),
-      queue: P.queue, idx: P.idx, shuffle: P.shuffle, repeat: P.repeat, vol: Vol.pos, muted: a.muted });
+      queue: P.queue, idx: P.idx, shuffle: P.shuffle, repeat: P.repeat, vol: Vol.pos, muted: a.muted, soft: P.soft, softName: P.softName, ...this.extras() });
   },
+  /** (v29) A separate window only has the library: the songs in the queue that aren't files here
+      (streamed, from Soulseek, from a friend), their albums and their pictures go along whenever the
+      queue changes, so the window shows every song with its cover. */
+  extras() {
+    const sig = P.queue.join(',');
+    if (sig === this.qsig) return {};
+    this.qsig = sig;
+    const tracks = {}, albums = {}, art = {};
+    for (const id of P.queue) {
+      const t = S.tracks[id]; if (!t || (t.path && !t.live)) continue;
+      tracks[id] = t;
+      const al = t.album_id && S.albumById.get(t.album_id);
+      if (al && !albums[al.id]) { albums[al.id] = al; const u = ArtNow.m.get(al.id); if (u) art[al.id] = u; }
+    }
+    try { return { extra: JSON.parse(JSON.stringify({ tracks, albums, art })) }; } catch { return {}; }
+  },
+  /** (v29) The main window's theme and colours, for the separate windows to wear too. */
+  look() { if (!POP) this.post({ type: 'look', theme: Theme.pref, tint: Tint.target || null }); },
   run({ cmd, args = [] }) {
     switch (cmd) {
       case 'toggle': P.toggle(); break;
@@ -74,6 +92,7 @@ const Remote = {
       case 'vol': Vol.set(args[0]); break;
       case 'mute': $('#muteBtn').click(); break;
       case 'shuffle': P.setShuffle(!P.shuffle); break;
+      case 'shuffleQueue': P.shuffleUpcoming(); break;
       case 'repeat': P.cycleRepeat(); break;
       case 'setQueue': {
         const cur = P.current()?.id, q = (args[0] || []).filter((id) => S.tracks[id]);
@@ -90,7 +109,15 @@ const Remote = {
     if (!this.ch) return;
     this.ch.onmessage = (e) => {
       const m = e.data || {};
-      if (m.type === 'state') { this.state = m; onState(m); }
+      if (m.type === 'state') {
+        if (m.extra) {
+          Object.assign(S.tracks, m.extra.tracks || {});
+          for (const [id, al] of Object.entries(m.extra.albums || {})) if (!S.albumById.has(id) || S.albumById.get(id).remote) S.albumById.set(id, al);
+          for (const [id, u] of Object.entries(m.extra.art || {})) ArtNow.m.set(id, u);
+        }
+        this.state = m; onState(m);
+      }
+      else if (m.type === 'look') { if (m.theme && m.theme !== Theme.pref) { Theme.pref = m.theme; Theme.apply(); } Tint.adopt(m.tint); }
       else if (m.type === 'library') reloadLibraryHere();
       else if (m.type === 'jobs') { Jobs.expect = true; Jobs.watch(); }
     };
@@ -135,6 +162,7 @@ const Pop = {
       load: (i) => Remote.cmd('load', i), playList: (ids, i, sh) => Remote.cmd('playList', ids, i, sh),
       enqueue: (ids) => Remote.cmd('enqueue', ids), playNext: (ids) => Remote.cmd('playNext', ids),
       saveQ: () => Remote.cmd('setQueue', P.queue, P.idx), setShuffle: () => Remote.cmd('shuffle'), cycleRepeat: () => Remote.cmd('repeat'),
+      shuffleUpcoming: () => Remote.cmd('shuffleQueue'),
     });
     $('#vol').oninput = (e) => Remote.cmd('vol', +e.target.value);
     $('#muteBtn').onclick = () => Remote.cmd('mute');
@@ -144,16 +172,16 @@ const Pop = {
     let lastTrack = null;
     const onState = (s) => {
       P.queue = s.queue || []; P.idx = s.idx ?? -1; P.shuffle = s.shuffle; P.repeat = s.repeat;
+      if ('soft' in s) { P.soft = s.soft; P.softName = s.softName; }
       const t = P.current();
       if (s.track !== lastTrack) {
         lastTrack = s.track;
         const a = t && S.albumById.get(t.album_id);
-        $('#npTitle').textContent = t ? t.title : 'Nothing playing';
+        $('#npTitle').textContent = t ? t.title : (s.track ? '' : 'Nothing playing');
         $('#npArtist').textContent = t ? `${t.artist}${t.album ? ' — ' + t.album : ''}` : '';
         $('#npDisc').style.setProperty('--art', a ? artCss(a, true) : 'var(--fill)');
         $('#npTech').textContent = t ? techLine(t) : '';
         html.style.setProperty('--glass-art', a ? artCss(a, true) : 'none');
-        Tint.apply();
         if (kind === 'lyrics') { Fsl.track(t, a); Lyr.load(t); }
       }
       document.body.classList.toggle('playing', !!s.playing);

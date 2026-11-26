@@ -106,6 +106,7 @@ addEventListener('click', (e) => {
 }, true);
 $('#queueBtn').onclick = () => Q.toggle();
 $('#qClose').onclick = () => { if (Q.peek) { Q.peek = false; Q.sync(); } else Q.toggle(false); };
+$('#qShuffle').onclick = () => P.shuffleUpcoming();
 $('#qClear').onclick = () => { P.queue.splice(P.idx + 1); P.unshuffled = null; P.setSoft(-1); P.saveQ(); Q.render(); };
 /** The queue as a playlist: your own songs only → a playlist of yours; with songs you don't have → a
     streaming playlist that plays them all. */
