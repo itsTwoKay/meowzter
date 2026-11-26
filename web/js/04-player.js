@@ -80,6 +80,14 @@ const P = {
   },
   load(i, autoplay) {
     if (i < 0 || i >= this.queue.length) return;
+    // (v29) a song on a drive that isn't plugged in: on to the next one that's here (in the direction
+    // you were going); none left, and it just says so in the player bar
+    if (S.tracks[this.queue[i]]?.off) {
+      const dir = i < this.idx ? -1 : 1;
+      let j = i; while (j >= 0 && j < this.queue.length && S.tracks[this.queue[j]]?.off) j += dir;
+      if (j < 0 || j >= this.queue.length) { $('#npTech').textContent = 'That drive isn\u2019t plugged in'; return; }
+      i = j;
+    }
     const nx = Gapless.next;
     if (nx && nx.ready && nx.id === this.queue[i]) { // already loaded on the other player: switch instantly
       this.idx = i; this.counted = false; Gapless.swapNow(nx, autoplay);
@@ -325,10 +333,23 @@ const Ring = {
 /** The play button becomes a smoothly spinning ring while a streamed song is on its way (or the
     stream is catching up); it still pauses and plays. */
 const Spin = {
+  since: 0,
   sync() {
-    const t = P.current(), el = P.audio;
-    const on = !!(this.radio || (t && (P.waiting || (t.live && !el.paused && el.readyState < 3 && el.getAttribute('src')))));
-    const b = $('#playBtn'); if (b.classList.contains('loading') !== on) b.classList.toggle('loading', on);
+    const t = P.current(), el = P.audio, b = $('#playBtn');
+    // (v29) any song that's on its way — streamed or a file still loading — not just streams
+    const want = !!(this.radio || (t && (P.waiting || (!el.paused && el.readyState < 3 && el.getAttribute?.('src')))));
+    const on = b.classList.contains('loading');
+    if (want && !on) {
+      // a file that's ready in a blink never flashes the ring: it shows after 120 ms of waiting (a stream at once)
+      if (!this.since) this.since = performance.now();
+      const wait = this.radio || P.waiting || t?.live ? 0 : 120 - (performance.now() - this.since);
+      if (wait > 0) { clearTimeout(this.t); this.t = setTimeout(() => this.sync(), wait + 5); }
+      else { clearTimeout(this.endT); b.classList.remove('ending'); b.classList.add('loading'); }
+    } else if (!want) {
+      this.since = 0; clearTimeout(this.t);
+      // the ring fades out still turning, as the play / pause sign fades back in
+      if (on) { b.classList.remove('loading'); b.classList.add('ending'); clearTimeout(this.endT); this.endT = setTimeout(() => b.classList.remove('ending'), 260); }
+    }
     if (P.waiting) { b.innerHTML = glyph(P.waitPlay ? 'pause' : 'play'); }
   },
 };

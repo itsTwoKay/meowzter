@@ -262,19 +262,13 @@ function labelTexture(a) {
   return tex;
 }
 /** Stand-in cover for albums without art: bold colour wedges plus the title. */
+/** (v29) A missing cover: the plain record picture (grey disc on black), the same as in the page. */
 export function placeholderCover(a, size = 512) {
   const cv = document.createElement('canvas'); cv.width = cv.height = size;
-  const g = cv.getContext('2d');
-  let n = 2166136261; for (const ch of String(a.id || a.title || 'x')) { n ^= ch.charCodeAt(0); n = Math.imul(n, 16777619); } n >>>= 0;
-  const h = n % 360;
-  const grd = g.createConicGradient ? g.createConicGradient((n % 628) / 100, size / 2, size / 2) : null;
-  if (grd) { [0, 0.25, 0.5, 0.75, 1].forEach((s, i) => grd.addColorStop(s, `hsl(${(h + i * 70) % 360} 85% ${62 + (i % 2) * 10}%)`)); g.fillStyle = grd; }
-  else g.fillStyle = `hsl(${h} 80% 65%)`;
-  g.fillRect(0, 0, size, size);
-  g.fillStyle = 'rgba(255,255,255,.88)'; g.fillRect(size * 0.08, size * 0.66, size * 0.84, size * 0.24);
-  g.fillStyle = '#1d1d1f'; g.textBaseline = 'middle';
-  g.font = `700 ${size * 0.07}px Inter, system-ui, sans-serif`; fitText(g, a.title, size * 0.12, size * 0.74, size * 0.76);
-  g.font = `500 ${size * 0.05}px Inter, system-ui, sans-serif`; fitText(g, a.artist, size * 0.12, size * 0.83, size * 0.76);
+  const g = cv.getContext('2d'), c = size / 2, k = size / 740;
+  g.fillStyle = '#000'; g.fillRect(0, 0, size, size);
+  const disc = (r, col) => { g.fillStyle = col; g.beginPath(); g.arc(c, c, r * k, 0, Math.PI * 2); g.fill(); };
+  disc(196.5, '#4b4b4b'); disc(71.5, '#000'); disc(7.5, '#4b4b4b');
   const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
 }
@@ -522,6 +516,16 @@ function setupRenderer(canvas, opts = {}) {
 const loader = new THREE.TextureLoader();
 /** Covers are decoded off the main thread (createImageBitmap), so flipping through CDs never stutters
     while a new cover loads. Falls back to a plain image load where that isn't available. */
+/** (v29) A cover for an album whose drive isn't plugged in: see-through, with a yellow edge. */
+function offCover(t, flipped) {
+  const img = t.image, W = 256, cv = document.createElement('canvas'); cv.width = cv.height = W;
+  const g = cv.getContext('2d');
+  try { g.globalAlpha = 0.28; g.drawImage(img, 0, 0, W, W); } catch { /* no picture: just the edge */ }
+  g.globalAlpha = 1; g.strokeStyle = '#f5c400'; g.lineWidth = 6; g.strokeRect(3, 3, W - 6, W - 6);
+  t.dispose?.();
+  const out = new THREE.CanvasTexture(cv); out.colorSpace = THREE.SRGBColorSpace; out.flipY = !flipped;
+  return out;
+}
 export async function loadArt(url, anisotropy = 8) {
   if (!url) return null;
   if (typeof createImageBitmap === 'function') {
@@ -1033,14 +1037,16 @@ export class CrateScene {
   dispose() { this.alive = false; this.ro.disconnect(); for (const t of this.tex.values()) t.dispose(); this.renderer.dispose(); }
 
   texture(item) {
-    if (this.tex.has(item.id)) { const t = this.tex.get(item.id); this.tex.delete(item.id); this.tex.set(item.id, t); return t; }
-    if (!item.art) { const t = placeholderCover(item, 256); this.tex.set(item.id, t); return t; }
-    if (!this.loadingTex.has(item.id)) {
-      this.loadingTex.add(item.id);
+    // (v29) an album on a drive that isn't plugged in has its own (faded, yellow-edged) picture
+    const key = item.off ? item.id + ':off' : item.id, dress = (t, flipped) => (item.off ? offCover(t, flipped) : t);
+    if (this.tex.has(key)) { const t = this.tex.get(key); this.tex.delete(key); this.tex.set(key, t); return t; }
+    if (!item.art) { const t = dress(placeholderCover(item, 256), false); this.tex.set(key, t); return t; }
+    if (!this.loadingTex.has(key)) {
+      this.loadingTex.add(key);
       loadArt(item.art, 4).then((t) => {
-        this.loadingTex.delete(item.id);
+        this.loadingTex.delete(key);
         if (!this.alive) { t?.dispose(); return; }
-        this.tex.set(item.id, t || placeholderCover(item, 256));
+        this.tex.set(key, t ? dress(t, true) : dress(placeholderCover(item, 256), false));
         const inUse = new Set(this.pool.map((c) => c.boundTex));
         for (const [k, old] of this.tex) { if (this.tex.size <= 90) break; if (!inUse.has(old)) { this.tex.delete(k); old.dispose(); } }
         this.kick();

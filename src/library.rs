@@ -43,6 +43,10 @@ pub struct Track {
     pub lyrics: bool,
     #[serde(default)]
     pub album_id: String,
+    /// (v29) on a drive that isn't plugged in: kept from the scan cache (not read again when the drive
+    /// comes back), shown faded with a yellow edge
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub off: bool,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug)]
@@ -67,6 +71,9 @@ pub struct Album {
     pub has_art: bool,
     /// Changes whenever the cover source changes, so the browser refetches.
     pub art_v: u64,
+    /// (v29) every song of it is on a drive that isn't plugged in right now
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub off: bool,
     #[serde(skip)]
     pub art: Option<ArtRef>,
 }
@@ -128,7 +135,17 @@ pub fn is_held(p: &Path) -> bool {
 /// Walk roots and (re)read only the files whose mtime/size changed.
 pub fn scan(roots: &[String], cache: &HashMap<String, Track>, prog: &ScanProgress) -> Vec<Track> {
     let mut files: Vec<(PathBuf, u64, u64, u64)> = Vec::new();
-    for root in roots {
+    // (v29) a music folder whose drive isn't plugged in (an SD card, a USB drive): nothing to walk, so
+    // its songs stay as the cache has them, marked offline. Before, they dropped out of the library and
+    // every one of them was read again when the drive came back.
+    let gone: Vec<&String> = roots.iter().filter(|r| !Path::new(r.as_str()).is_dir()).collect();
+    let under = |p: &str, r: &str| p.len() > r.len() && p.starts_with(r) && matches!(p.as_bytes()[r.trim_end_matches(['/', '\\']).len()], b'/' | b'\\');
+    let kept: Vec<Track> = if gone.is_empty() {
+        vec![]
+    } else {
+        cache.values().filter(|t| gone.iter().any(|r| under(&t.path, r))).map(|t| Track { off: true, ..t.clone() }).collect()
+    };
+    for root in roots.iter().filter(|r| !gone.contains(r)) {
         for e in WalkDir::new(root).follow_links(true).into_iter().filter_map(|e| e.ok()) {
             if !e.file_type().is_file() || !is_audio(e.path()) || is_held(e.path()) {
                 continue;
@@ -167,8 +184,11 @@ pub fn scan(roots: &[String], cache: &HashMap<String, Track>, prog: &ScanProgres
                 }
             };
             prog.done.fetch_add(1, Ordering::Relaxed);
-            t
+            Track { off: false, ..t } // its drive is here
         })
+        .collect::<Vec<Track>>()
+        .into_iter()
+        .chain(kept)
         .collect()
 }
 
@@ -272,6 +292,7 @@ impl Library {
                     has_art: art.is_some(),
                     art_v,
                     art,
+                    off: !ts.is_empty() && ts.iter().all(|t| t.off),
                     tracks: ids,
                 }
             })

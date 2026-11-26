@@ -189,7 +189,15 @@ const srcOf = (t) => (t && t.url ? t.url : `/api/stream/${t?.id}`);
 /** The biggest picture a service has at the same address (they all size by a part of the link), so a
     big cover isn't a small one stretched. */
 function bigImg(u) {
-  if (!u || u.startsWith('/') || u.startsWith('data:')) return u;
+  if (!u || u.startsWith('data:')) return u;
+  if (u.startsWith('/')) {
+    // (v29) one of your covers at grid size: the large one (shown big, it would look soft)
+    if (u.startsWith('/api/cover/')) return u.replace(/([?&])size=thumb\b/, '$1size=large');
+    // a picture fetched through the app: the one inside, bigger
+    const m = u.match(/^\/api\/spotify\/img\?u=([^&]+)(.*)$/);
+    if (m) { try { return `/api/spotify/img?u=${encodeURIComponent(bigImg(decodeURIComponent(m[1])))}${m[2]}`; } catch { return u; } }
+    return u;
+  }
   return u
     .replace(/(dzcdn\.net\/images\/[a-z]+\/[0-9a-f]+\/)\d+x\d+-/, '$11000x1000-')
     .replace(/=w\d+-h\d+(-[a-z0-9-]+)?$/i, '=w1200-h1200$1')
@@ -205,10 +213,10 @@ function coverUrl(a, size) {
   if (a?.remote === 'spotify') return a.has_art ? `/api/spotify/cover/${a.spId}${sz === 'thumb' ? '?size=thumb' : ''}` : null;
   return a && a.has_art ? `/api/cover/${a.id}?v=${a.art_v}${sz ? '&size=' + sz : ''}` : null;
 }
-function fallbackArt(a) {
-  const n = hashNum(a ? a.id : 'x'), h1 = n % 360, h2 = (h1 + 70 + (n >> 9) % 90) % 360, h3 = (h2 + 90) % 360;
-  return `conic-gradient(from ${n % 360}deg, hsl(${h1} 95% 62%) 0 25%, hsl(${h2} 92% 70%) 0 50%, hsl(${h3} 92% 58%) 0 75%, hsl(${(h3 + 60) % 360} 95% 75%) 0)`;
-}
+/* (v29) A missing cover is a plain record: a grey disc on black (the same picture everywhere — grid,
+   lists, queue, player bar, the open album). */
+const VINYL = `url("data:image/svg+xml,${encodeURIComponent("<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 740 740'><rect width='740' height='740' fill='#000'/><circle cx='370' cy='370' r='196.5' fill='#4b4b4b'/><circle cx='370' cy='370' r='71.5' fill='#000'/><circle cx='370' cy='370' r='7.5' fill='#4b4b4b'/></svg>")}")`;
+function fallbackArt() { return VINYL; }
 const artCss = (a, thumb) => (a && a.has_art ? `url("${coverUrl(a, thumb)}")` : fallbackArt(a));
 const albumOf = (tid) => S.albumById.get(S.tracks[tid]?.album_id);
 
@@ -1481,7 +1489,7 @@ function tileHtml(a, cur, spinning) {
     const art = a.has_art ? `<img class="tile-img ready cover" alt="" src="${coverUrl(a, true)}" loading="lazy" decoding="async" draggable="false">`
       : `<div class="tile-img ready cover noart" style="--fa:${esc(fallbackArt(a))}"><b>${esc(a.title)}</b></div>`;
     if (a.remote) return remoteTileHtml(a, art);
-    return `<div class="tile${now ? ' playing' + (spinning ? ' spinning' : '') : ''}" data-a="${a.id}" tabindex="0" role="button" draggable="true" aria-label="${esc(a.title)} by ${esc(a.artist)}">
+    return `<div class="tile${now ? ' playing' + (spinning ? ' spinning' : '') : ''}${a.off ? ' off' : ''}" data-a="${a.id}" tabindex="0" role="button" draggable="true" aria-label="${esc(a.title)} by ${esc(a.artist)}">
     <div class="tile-art flat">${art}
       <button class="tile-play" data-play="${a.id}" tabindex="-1" aria-label="Play ${esc(a.title)}">${icon('play')}</button>
       <span class="tile-badge">${WAVE} Playing</span></div>
@@ -1489,7 +1497,7 @@ function tileHtml(a, cur, spinning) {
   }
   if (a.remote) return remoteTileHtml(a);
   const url = Thumbs.urls.get(thumbKey(a)) || null;
-  return `<div class="tile${now ? ' playing' + (spinning ? ' spinning' : '') : ''}" data-a="${a.id}" ${url ? '' : 'data-lazy="1"'} tabindex="0" role="button" draggable="true" aria-label="${esc(a.title)} by ${esc(a.artist)}">
+  return `<div class="tile${now ? ' playing' + (spinning ? ' spinning' : '') : ''}${a.off ? ' off' : ''}" data-a="${a.id}" ${url ? '' : 'data-lazy="1"'} tabindex="0" role="button" draggable="true" aria-label="${esc(a.title)} by ${esc(a.artist)}">
     <div class="tile-art"${url ? ` style="--m:url('${url}')"` : ''}><img class="tile-img${url ? ' ready' : ''}" alt="" ${url ? `src="${url}"` : ''} decoding="async" draggable="false">
       <button class="tile-play" data-play="${a.id}" tabindex="-1" aria-label="Play ${esc(a.title)}">${icon('play')}</button>
       <span class="tile-badge">${WAVE} Playing</span></div>
@@ -1841,7 +1849,7 @@ function renderCrate(main, head) {
   const r = clamp(S.crateRow || 0, 0, crateRows.length - 1);
   crateEl.querySelector('#crateRail').innerHTML = crateRows.length > 1 ? crateRows.map((row, i) => `<button data-row="${i}" aria-label="${esc(row.label)}, ${row.items.length} albums">${esc(row.label.length > 3 ? row.label.slice(0, 3) : row.label)}</button>`).join('') : '';
   const ci = clamp(S.crateIdx || 0, 0, crateRows[r].items.length - 1);
-  Crate.setRows(crateRows.map((row) => ({ label: row.label, items: row.items.map((a) => ({ id: a.id, title: a.title, artist: a.artist, art: a.has_art ? coverUrl(a, true) : null, color: knownColor(a)?.c })) })), r, ci);
+  Crate.setRows(crateRows.map((row) => ({ label: row.label, items: row.items.map((a) => ({ id: a.id, title: a.title, artist: a.artist, off: !!a.off, art: a.has_art ? coverUrl(a, true) : null, color: knownColor(a)?.c })) })), r, ci);
   Crate.resize();
   crateChanged(r, ci); // the caption follows the new rows even when the position number stays the same
   requestAnimationFrame(placeCrateFade);

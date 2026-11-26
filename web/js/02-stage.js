@@ -103,11 +103,11 @@ const Stage = {
     let rows = '', lastDisc = null;
     ts.forEach((t, i) => {
       if (multi && t.disc !== lastDisc) { rows += `<div class="tl-disc">Disc ${t.disc || 1}</div>`; lastDisc = t.disc; }
-      rows += `<div class="tl-row" role="button" tabindex="0" draggable="true" data-i="${i}" data-t="${t.id}" style="--i:${i}"><span class="n">${String(t.track ?? i + 1).padStart(2, '0')} .</span>
+      rows += `<div class="tl-row${t.off ? ' off' : ''}" role="button" tabindex="0" draggable="true" data-i="${i}" data-t="${t.id}" style="--i:${i}"><span class="n">${String(t.track ?? i + 1).padStart(2, '0')} .</span>
         <span class="tt"><span class="tt-name">${esc(t.title)}${WAVE}</span>${t.artist && t.artist !== a.artist ? `<small>${artistLinks(t.artist)}</small>` : ''}</span>${starsHtml(t.id)}<span class="d">${fmt(t.duration)}</span></div>`;
     });
     const plays = albumStats(a).plays;
-    const meta = [a.year, a.genre, `${ts.length} song${ts.length === 1 ? '' : 's'}`, fmtLong(a.duration), a.format, plays ? `${plays} play${plays === 1 ? '' : 's'}` : ''].filter(Boolean).map(esc).join(' · ');
+    const meta = [a.off ? 'Drive not plugged in' : '', a.year, a.genre, `${ts.length} song${ts.length === 1 ? '' : 's'}`, fmtLong(a.duration), a.format, plays ? `${plays} play${plays === 1 ? '' : 's'}` : ''].filter(Boolean).map(esc).join(' · ');
     const playing = P.current()?.album_id === a.id && !P.audio.paused;
     const top = [a.artist, a.year, `${ts.length} track${ts.length === 1 ? '' : 's'}`].filter(Boolean).map(esc).join(' - ');
     this.info.innerHTML = `<div class="al-top">${this.artistLink(a.artist)}${top.slice(esc(a.artist || '').length)}</div><h2 class="al-title">${esc(a.title)}</h2><div class="meta">${meta}</div>

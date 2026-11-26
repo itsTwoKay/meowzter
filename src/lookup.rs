@@ -416,3 +416,58 @@ pub fn find_lyrics(artist: &str, title: &str, album: &str, dur: f64, embedded: &
     if !emb.is_empty() { return Some(Lyrics { source: "Your file".into(), synced: false, text: emb.into() }); }
     plain.map(|p| Lyrics { source: "LRCLIB".into(), synced: false, text: p })
 }
+
+/// (v29) The same picture at about `px` pixels, for the services whose links say the size: Deezer
+/// (`…/250x250-000000-80-0-0.jpg`), iTunes (`…/100x100bb.jpg`) and YouTube Music / Google
+/// (`…=w60-h60-l90-rj`, `…=s120`). Anything else comes back as it is.
+pub fn upsize(u: &str, px: u32) -> String {
+    let digits = |s: &str| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit());
+    let (head, tail) = match u.rfind('/') { Some(i) => (&u[..=i], &u[i + 1..]), None => return u.to_string() };
+    if u.contains("dzcdn.net/images/") {
+        if let Some(d) = tail.find('-') {
+            if let Some((w, h)) = tail[..d].split_once('x') {
+                if digits(w) && digits(h) {
+                    return format!("{head}{px}x{px}{}", &tail[d..]);
+                }
+            }
+        }
+    }
+    if u.contains("mzstatic.com") {
+        if let Some((w, rest)) = tail.split_once('x') {
+            let n = rest.bytes().take_while(|b| b.is_ascii_digit()).count();
+            if digits(w) && n > 0 {
+                return format!("{head}{px}x{px}{}", &rest[n..]);
+            }
+        }
+    }
+    if u.contains("googleusercontent.com") || u.contains("ggpht.com") {
+        if let Some(i) = u.rfind('=') {
+            let p = &u[i + 1..];
+            if (p.starts_with('w') || p.starts_with('s')) && p[1..].starts_with(|c: char| c.is_ascii_digit()) {
+                return format!("{}=w{px}-h{px}-l90-rj", &u[..i]);
+            }
+        }
+    }
+    if u.contains("i.ytimg.com/vi/") {
+        for small in ["/default.jpg", "/mqdefault.jpg"] {
+            if let Some(i) = u.find(small) {
+                return format!("{}/hqdefault.jpg{}", &u[..i], &u[i + small.len()..]);
+            }
+        }
+    }
+    u.to_string()
+}
+
+#[cfg(test)]
+mod upsize_tests {
+    use super::upsize;
+    #[test]
+    fn sizes() {
+        assert_eq!(upsize("https://e-cdns-images.dzcdn.net/images/cover/abc123/250x250-000000-80-0-0.jpg", 600), "https://e-cdns-images.dzcdn.net/images/cover/abc123/600x600-000000-80-0-0.jpg");
+        assert_eq!(upsize("https://is1-ssl.mzstatic.com/image/thumb/Music/x/y/100x100bb.jpg", 600), "https://is1-ssl.mzstatic.com/image/thumb/Music/x/y/600x600bb.jpg");
+        assert_eq!(upsize("https://lh3.googleusercontent.com/AbC=w60-h60-l90-rj", 600), "https://lh3.googleusercontent.com/AbC=w600-h600-l90-rj");
+        assert_eq!(upsize("https://yt3.ggpht.com/AbC=s88-c-k", 600), "https://yt3.ggpht.com/AbC=w600-h600-l90-rj");
+        assert_eq!(upsize("https://i.ytimg.com/vi/xyz/mqdefault.jpg?sqp=1", 600), "https://i.ytimg.com/vi/xyz/hqdefault.jpg?sqp=1");
+        assert_eq!(upsize("https://example.com/a.jpg", 600), "https://example.com/a.jpg");
+    }
+}

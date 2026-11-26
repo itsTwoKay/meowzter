@@ -275,11 +275,20 @@ fn watch_folders(app: Arc<App>, rt: tokio::runtime::Handle) {
         .spawn(move || {
             let last = Arc::new(Mutex::new(None::<std::time::Instant>));
             let mut watched: Vec<String> = vec![];
+            // (v29) which music folders are there right now: a drive plugged in or pulled out shows
+            // here (it sends no file events), and the folders are watched again when it comes back
+            let mut here: Vec<bool> = vec![];
             #[allow(unused_assignments)]
             let mut w: Option<notify::RecommendedWatcher> = None;
             loop {
                 let roots = app.store.lock().user.roots.clone();
-                if roots != watched {
+                let now_here: Vec<bool> = roots.iter().map(|r| Path::new(r).is_dir()).collect();
+                let drive_changed = roots == watched && now_here != here;
+                if drive_changed {
+                    *last.lock() = Some(std::time::Instant::now() - std::time::Duration::from_secs(5));
+                }
+                here = now_here;
+                if roots != watched || drive_changed {
                     let l2 = last.clone();
                     w = notify::recommended_watcher(move |res: notify::Result<notify::Event>| {
                         let Ok(e) = res else { return };

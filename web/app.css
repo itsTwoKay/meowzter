@@ -2614,6 +2614,10 @@ html[data-queue="right"] body.q-peek .qpanel { left: auto !important; right: var
   opacity: 0; transform: scale(.6); transition: opacity .2s cubic-bezier(.16, 1, .3, 1), transform .25s cubic-bezier(.16, 1, .3, 1); pointer-events: none; will-change: transform; }
 #playBtn.loading::after { opacity: 1; transform: scale(1); animation: play-spin .85s linear infinite; }
 @keyframes play-spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+/* v29: the ring fades out still turning (no snap back), and the sign fades in from small */
+#playBtn.ending::after { opacity: 0; animation: play-spin .85s linear infinite; transition: opacity .24s cubic-bezier(.16, 1, .3, 1); }
+#playBtn.ending svg.i { animation: play-sign-in .24s cubic-bezier(.16, 1, .3, 1) both; }
+@keyframes play-sign-in { from { opacity: 0; transform: scale(.6); } to { opacity: 1; transform: none; } }
 /* record dot and download sit either side of the transport */
 .transport .rec-btn { width: 32px; height: 32px; }
 #recBtn i { border-radius: 50% !important; }
@@ -3081,3 +3085,13 @@ body.link-over::after { content: 'Drop the link to open it'; position: fixed; in
 ::view-transition-old(root), ::view-transition-new(root) { animation-duration: 1.3s; animation-timing-function: linear(0.000 0.0%, 0.337 1.9%, 0.563 3.8%, 0.700 5.8%, 0.770 7.7%, 0.796 9.6%, 0.800 11.5%, 0.860 19.2%, 0.918 30.8%, 0.961 46.2%, 0.986 65.4%, 0.996 84.6%, 1.000 100.0%); }
 #main.crateview { scrollbar-width: none; } #main.crateview::-webkit-scrollbar { display: none; width: 0; }
 .sr-clear { margin-left: 6px; font-size: 13px; color: var(--text-3); }
+
+/* ---- v29: missing covers are the record picture; no title printed over it */
+.tile-img.cover.noart b { display: none; }
+.tile-img.cover.noart { background-color: #000; }
+/* ---- v29: an album on a drive that isn't plugged in: see-through cover, yellow edge */
+.tile.off .tile-art { position: relative; }
+.tile.off .tile-art img, .tile.off .tile-art .tile-img { opacity: .28 !important; }
+.tile.off .tile-art::after { content: ''; position: absolute; inset: 0; border: 2px solid #f5c400; pointer-events: none; z-index: 4; }
+.tile.off .tile-title, .tile.off .tile-sub { opacity: .6; }
+.tl-row.off, .song-row.off { opacity: .45; }

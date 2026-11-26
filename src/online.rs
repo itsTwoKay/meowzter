@@ -2497,7 +2497,8 @@ async fn sl_art(Query(q): Query<ArtQ>) -> Response {
     use std::hash::{Hash, Hasher};
     let mut h = std::collections::hash_map::DefaultHasher::new();
     key.hash(&mut h);
-    let path = on().dir.join("slsk-art").join(format!("{:016x}.img", h.finish()));
+    // (v29) "slsk-art2": pictures are fetched at 600 px now; the old folder held 250 px ones
+    let path = on().dir.join("slsk-art2").join(format!("{:016x}.img", h.finish()));
     if let Ok(b) = std::fs::read(&path) {
         // looked before, nothing found: look again after a day
         let stale = std::fs::metadata(&path).and_then(|m| m.modified()).map(|t| t.elapsed().unwrap_or_default() > Duration::from_secs(86_400)).unwrap_or(true);
@@ -2520,8 +2521,8 @@ async fn sl_art(Query(q): Query<ArtQ>) -> Response {
         }
         for src in ["deezer", "itunes"] {
             if let Ok(hits) = lookup::search(src, &q.artist, &q.album) {
-                if let Some(u) = hits.iter().find_map(|h| h.cover_thumb.clone().or(h.cover_full.clone())) {
-                    if let Ok(b) = lookup::fetch_bytes(&u) {
+                if let Some(u) = hits.iter().find_map(|h| h.cover_full.clone().or(h.cover_thumb.clone())) {
+                    if let Ok(b) = lookup::fetch_bytes(&lookup::upsize(&u, 600)).or_else(|_| lookup::fetch_bytes(&u)) {
                         return Some(b);
                     }
                 }

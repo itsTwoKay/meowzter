@@ -719,14 +719,14 @@ pub fn song_cover(artist: &str, title: &str) -> Option<String> {
     for q in [strict, loose] {
         if let Ok(v) = get_json(&format!("https://api.deezer.com/search?limit=3&q={q}")) {
             if let Some(u) = v["data"].as_array().and_then(|a| a.iter().find_map(|t| t["album"]["cover_medium"].as_str().filter(|s| !s.is_empty()).map(String::from))) {
-                return Some(u);
+                return Some(super::lookup::upsize(&u, 600)); // (v29) 600 px, not Deezer's 250 px "medium"
             }
         }
     }
     // YouTube Music has nearly everything (its pictures come small; ask for a bigger one)
     let hit = super::websrc::ytm_search(&format!("{first} {title}"), false).ok()?.into_iter().next()?;
     let t = hit["thumb"].as_str()?.to_string();
-    Some(if let Some(i) = t.rfind("=w") { format!("{}=w300-h300-l90-rj", &t[..i]) } else { t })
+    Some(super::lookup::upsize(&t, 600))
 }
 
 /// A song's album, when the service didn't say: asked of Deezer's open search.
