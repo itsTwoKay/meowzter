@@ -3111,3 +3111,11 @@ body.link-over::after { content: 'Drop the link to open it'; position: fixed; in
 /* narrower windows give the tabs the room: the name goes first, then the labels of Tags and Search (their icons stay) */
 @media (max-width: 1100px) { .topbar .logo { font-size: 0; gap: 0; } }
 @media (max-width: 1000px) { #tabsFixed .tab-tags span, #tabsFixed .tab-slsk span:not(.tab-n) { display: none; } }
+/* ---- v29: the crate's rail — whole names for genres and decades, and a list that scrolls when long */
+.crate-rail.words { width: 168px; }
+.crate-rail.words button { font-size: 12.5px; font-weight: 700; letter-spacing: 0; max-width: 160px; }
+.crate-rail button > span { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; pointer-events: none; }
+.crate-rail.many { overflow-y: auto !important; overflow-x: hidden; justify-content: flex-start; scrollbar-width: none; overscroll-behavior: contain; }
+.crate-rail.many::-webkit-scrollbar { display: none; }
+.crate-rail.many button { flex: 0 0 22px; min-height: 22px; max-height: 22px; }
+.crate-rail.words { background: linear-gradient(to right, var(--bg) 78%, transparent); padding-right: 14px; }

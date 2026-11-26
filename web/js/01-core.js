@@ -1523,7 +1523,7 @@ function remoteTileHtml(a, art) {
     : `<div class="tile-img ready cover noart" style="--fa:${esc(fallbackArt(a))}"><b>${esc(a.title)}</b></div>`;
   return `<div class="tile remote" data-a="${a.id}" tabindex="0" role="button" aria-label="${esc(a.title)} by ${esc(a.artist)}, in your Spotify library">
     <div class="tile-art flat">${art}<span class="sp-badge" title="In your Spotify library">${Spot.badge()}</span></div>
-    <span class="tile-title">${esc(a.title)}</span><span class="tile-sub">${artistLinks(a.artist)}${a.year ? ' · ' + a.year : ''}</span></div>`;
+    <span class="tile-title">${esc(a.title)}</span><span class="tile-sub">${artistLinks(a.artist)}${a.year ? ' · ' + a.year : ''}${S.sort === 'genre' && a.genre ? ' · ' + esc(a.genre) : ''}</span></div>`;
 }
 function tileHtml(a, cur, spinning) {
   if (a.ghost) return ghostTileHtml(a);
@@ -1536,7 +1536,7 @@ function tileHtml(a, cur, spinning) {
     <div class="tile-art flat">${art}
       <button class="tile-play" data-play="${a.id}" tabindex="-1" aria-label="Play ${esc(a.title)}">${icon('play')}</button>
       <span class="tile-badge">${WAVE} Playing</span></div>
-    <span class="tile-title">${esc(a.title)}</span><span class="tile-sub">${artistLinks(a.artist)}${a.year ? ' · ' + a.year : ''}</span></div>`;
+    <span class="tile-title">${esc(a.title)}</span><span class="tile-sub">${artistLinks(a.artist)}${a.year ? ' · ' + a.year : ''}${S.sort === 'genre' && a.genre ? ' · ' + esc(a.genre) : ''}</span></div>`;
   }
   if (a.remote) return remoteTileHtml(a);
   const url = Thumbs.urls.get(thumbKey(a)) || null;
@@ -1544,7 +1544,7 @@ function tileHtml(a, cur, spinning) {
     <div class="tile-art"${url ? ` style="--m:url('${url}')"` : ''}><img class="tile-img${url ? ' ready' : ''}" alt="" ${url ? `src="${url}"` : ''} decoding="async" draggable="false">
       <button class="tile-play" data-play="${a.id}" tabindex="-1" aria-label="Play ${esc(a.title)}">${icon('play')}</button>
       <span class="tile-badge">${WAVE} Playing</span></div>
-    <span class="tile-title">${esc(a.title)}</span><span class="tile-sub">${artistLinks(a.artist)}${a.year ? ' · ' + a.year : ''}</span></div>`;
+    <span class="tile-title">${esc(a.title)}</span><span class="tile-sub">${artistLinks(a.artist)}${a.year ? ' · ' + a.year : ''}${S.sort === 'genre' && a.genre ? ' · ' + esc(a.genre) : ''}</span></div>`;
 }
 /* The album grid is virtual: only the rows near the screen exist (a few dozen tiles, however big the
    library), absolutely placed in one tall box. The page scrolls natively — on the compositor, so it stays
@@ -1880,11 +1880,19 @@ function crateGroups(list) {
   const key = {
     artist: (a) => letter(a.artist), title: (a) => letter(a.title),
     'year-desc': (a) => (a.year ? `${Math.floor(a.year / 10) * 10}s` : 'Unknown'), 'year-asc': (a) => (a.year ? `${Math.floor(a.year / 10) * 10}s` : 'Unknown'),
-    genre: (a) => a.genre || 'No genre',
+    genre: (a) => String(a.genre || '').trim() || 'No genre',
   }[S.sort];
   if (!key) return [{ label: SORTS.find((x) => x[0] === S.sort)?.[1] || 'All', items: list }];
   const rows = [], idx = new Map();
-  for (const a of list) { const k = key(a); if (!idx.has(k)) { idx.set(k, rows.length); rows.push({ label: k, items: [] }); } rows[idx.get(k)].items.push(a); }
+  // (v29) "Hip-Hop", "hip hop" and "Hip Hop " are one row (named the way it's first written)
+  const fold = S.sort === 'genre' ? (k) => k.toLowerCase().replace(/[\s_\-–/]+/g, ' ').trim() : (k) => k;
+  for (const a of list) {
+    const k = key(a), f = fold(k);
+    if (!idx.has(f)) { idx.set(f, rows.length); rows.push({ label: k, items: [] }); }
+    const row = rows[idx.get(f)];
+    if (/^[a-z]/.test(row.label) && /^[A-Z]/.test(k)) row.label = k; // the capitalised spelling names it
+    row.items.push(a);
+  }
   if (S.sort === 'artist' || S.sort === 'title') rows.sort((x, y) => (x.label === '#') - (y.label === '#') || x.label.localeCompare(y.label));
   return rows;
 }
@@ -1911,7 +1919,12 @@ function renderCrate(main, head) {
   Crate.sens = scrollSens();
   crateRows = crateGroups(S.list);
   const r = clamp(S.crateRow || 0, 0, crateRows.length - 1);
-  crateEl.querySelector('#crateRail').innerHTML = crateRows.length > 1 ? crateRows.map((row, i) => `<button data-row="${i}" aria-label="${esc(row.label)}, ${row.items.length} albums">${esc(row.label.length > 3 ? row.label.slice(0, 3) : row.label)}</button>`).join('') : '';
+  // (v29) genres and decades go by their whole names (three letters made "Alt" of every kind of
+  // alternative); a rail too long for the window scrolls, instead of running off the bottom
+  const words = crateRows.some((row) => row.label.length > 3), rail = crateEl.querySelector('#crateRail');
+  rail.classList.toggle('words', words);
+  rail.innerHTML = crateRows.length > 1 ? crateRows.map((row, i) => `<button data-row="${i}" aria-label="${esc(row.label)}, ${row.items.length} albums"><span>${esc(words ? row.label : row.label.slice(0, 3))}</span></button>`).join('') : '';
+  requestAnimationFrame(() => Rail.fit());
   const ci = clamp(S.crateIdx || 0, 0, crateRows[r].items.length - 1);
   Crate.setRows(crateRows.map((row) => ({ label: row.label, items: row.items.map((a) => ({ id: a.id, title: a.title, artist: a.artist, off: !!a.off, art: a.has_art ? coverUrl(a, true) : null, color: knownColor(a)?.c })) })), r, ci);
   Crate.resize();
@@ -1942,12 +1955,13 @@ function crateCaption(r, i) {
   const now = P.current()?.album_id === a.id;
   const cap = $('#crateCap'); if (!cap) return;
   const n = a.remote ? a.sp?.tracks?.length || 0 : a.tracks?.length || 0;
-  cap.innerHTML = `<b>${now ? WAVE : ''}${esc(a.title)}</b><span>${a.remote ? `<i class="sp-badge inline">${Spot.badge()}</i>` : ''}${esc(a.artist)}${a.year ? ' · ' + a.year : ''} · ${n} song${n === 1 ? '' : 's'}${a.remote ? ' · on Spotify' : ''}</span>`;
+  cap.innerHTML = `<b>${now ? WAVE : ''}${esc(a.title)}</b><span>${a.remote ? `<i class="sp-badge inline">${Spot.badge()}</i>` : ''}${esc(a.artist)}${a.year ? ' · ' + a.year : ''}${S.sort === 'genre' && a.genre ? ' · ' + esc(a.genre) : ''} · ${n} song${n === 1 ? '' : 's'}${a.remote ? ' · on Spotify' : ''}</span>`;
   cap.getAnimations?.().forEach((x) => x.cancel());
   cap.animate?.([{ opacity: 0.35, transform: 'translateY(3px)' }, { opacity: 1, transform: 'none' }], { duration: 180, easing: 'ease-out' });
   const range = crateEl.querySelector('.crate-range'); if (!range) return; range.max = String(row.items.length - 1); range.value = String(i);
   $$('#crateRail [data-row]').forEach((b) => b.setAttribute('aria-current', String(+b.dataset.row === r)));
   Rail.ripple(r);
+  Rail.reveal(r);
 }
 
 /* The A–Z rail, Niagara Launcher style: a fisheye wave follows the pointer, the letter under it
@@ -1963,7 +1977,24 @@ const Rail = {
     el.addEventListener('pointerup', end); el.addEventListener('pointercancel', end);
     el.addEventListener('pointerleave', () => { if (this.scrub) return; this.active = false; el.classList.remove('hot'); this.queue(); });
     el.addEventListener('lostpointercapture', () => { this.scrub = false; if (!el.matches(':hover')) { this.active = false; el.classList.remove('hot'); this.queue(); } });
-    el.addEventListener('wheel', (e) => { e.preventDefault(); const n = Math.sign(e.deltaY); if (n && Crate) Crate.goRow(Crate.rowIndex + n, n * 0.6); }, { passive: false });
+    // a rail that fits: the wheel steps through the rows; one that scrolls: the wheel scrolls it
+    el.addEventListener('wheel', (e) => { if (el.classList.contains('many')) { e.stopPropagation(); return; } e.preventDefault(); const n = Math.sign(e.deltaY); if (n && Crate) Crate.goRow(Crate.rowIndex + n, n * 0.6); }, { passive: false });
+    addEventListener('resize', () => this.fit());
+  },
+  /** (v29) Too many rows to fit (genres, usually): the rail becomes a list that scrolls. */
+  fit() {
+    const el = this.el; if (!el?.isConnected) return;
+    const n = this.buttons().length, room = el.clientHeight || el.getBoundingClientRect().height;
+    el.classList.toggle('many', n * 20 > room);
+    this.cKey = null; this.reveal(Crate?.rowIndex ?? 0);
+  },
+  /** Keep the row you're on in sight on a rail that scrolls. */
+  reveal(r) {
+    const el = this.el; if (!el?.classList.contains('many') || this.active) return;
+    const b = el.querySelector(`[data-row="${r}"]`); if (!b) return;
+    const top = b.offsetTop, bot = top + b.offsetHeight;
+    if (top < el.scrollTop + 24) el.scrollTop = Math.max(0, top - 24);
+    else if (bot > el.scrollTop + el.clientHeight - 24) el.scrollTop = bot - el.clientHeight + 24;
   },
   buttons() { return $$('[data-row]', this.el); },
   /** Each letter's resting centre (layout only — ignores the wave's transforms), read once, not per move. */
