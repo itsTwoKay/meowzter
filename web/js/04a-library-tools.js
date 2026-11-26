@@ -104,9 +104,81 @@ const Tidy = {
   lossy(a) { const ts = a.tracks.map((id) => S.tracks[id]).filter(Boolean); if (!ts.length || ts.some((t) => /flac|alac|wav|aiff|ape|wv/i.test(t.format || ''))) return 0; const br = ts.reduce((s, t) => s + (t.bitrate || 0), 0) / ts.length; return br && br < 256 ? Math.round(br) : 0; },
   upgrades() { return S.albums.filter((a) => !a.remote && this.lossy(a)).sort((a, b) => this.lossy(a) - this.lossy(b)); },
   untagged() { return Object.values(S.tracks).filter((t) => t && !t.lazy && !t.live && t.path && (!t.artist || /^unknown/i.test(t.artist) || !t.album || /^track\s*\d+$/i.test(t.title || ''))); },
+  /* (v29) Album by album: every album with something to fix, one at a time, with arrows (and ← →) to
+     go from one to the next, like the Auto-Tagger. Each shows what's wrong with it and a button for
+     each fix; "Looks right" marks it as fine (it isn't shown again) and moves on. */
+  walk: null,
+  context() {
+    const cross = new Map(), untagged = new Map();
+    for (const g of this.dupes()) { if (new Set(g.map((t) => t.album_id)).size < 2) continue; for (const t of g) cross.set(t.album_id, [...(cross.get(t.album_id) || []), g]); }
+    for (const t of this.untagged()) untagged.set(t.album_id, [...(untagged.get(t.album_id) || []), t.id]);
+    this.ctx = { cross, untagged };
+  },
+  issues(a) {
+    const out = [], c = this.ctx || (this.context(), this.ctx), pl = (n, one, many) => `${n} song${n === 1 ? one : many}`;
+    const d = Repair.dupes(a); if (d.length) out.push({ k: 'dup', t: `${pl(d.length, ' is', 's are')} on it twice`, b: 'Keep the best copy' });
+    const x = c.cross.get(a.id); if (x?.length) out.push({ k: 'cross', t: `${pl(x.length, ' is', 's are')} on other albums too`, b: 'Choose which to keep' });
+    if (Repair.gappy(a)) out.push({ k: 'gap', t: 'Songs look to be missing', b: 'Find missing' });
+    const kb = this.lossy(a); if (kb) out.push({ k: 'lossy', t: `MP3s at ${kb} kbps`, b: 'Find FLAC' });
+    const u = c.untagged.get(a.id); if (u?.length) out.push({ k: 'untagged', t: `${pl(u.length, '', 's')} without proper tags`, b: 'Recognise by sound' });
+    if (!a.has_art) out.push({ k: 'art', t: 'No cover', b: 'Find artwork' });
+    return out;
+  },
+  todo() { this.context(); return S.albums.filter((a) => !a.remote && !a.off && !Repair.ok(a) && this.issues(a).length).map((a) => a.id); },
+  start() { this.walk = { ids: this.todo(), i: 0 }; renderMain(true); },
+  go(d) { const w = this.walk; if (!w) return; const i = clamp(w.i + d, 0, w.ids.length - 1); if (i === w.i) return; w.i = i; this.renderWalk($('#main'), d); },
+  renderWalk(main, dir = 0) {
+    const w = this.walk;
+    w.ids = w.ids.filter((id) => S.albumById.has(id));
+    if (!w.ids.length) {
+      main.innerHTML = headerHtml('Tidy up', '') + `<div class="tw"><p class="muted">Nothing left to tidy.</p><button class="bubble" data-tw="done">Back</button></div>`;
+      return;
+    }
+    w.i = clamp(w.i, 0, w.ids.length - 1);
+    this.context();
+    const a = S.albumById.get(w.ids[w.i]), iss = this.issues(a);
+    main.innerHTML = headerHtml('Tidy up', '') + `<div class="tw">
+      <div class="tw-nav"><button class="icon-btn" data-tw="prev" aria-label="Previous album" ${w.i ? '' : 'disabled'}>${icon('left')}</button>
+        <span class="tw-count"><b>${w.i + 1}</b> of ${w.ids.length}</span>
+        <button class="icon-btn" data-tw="next" aria-label="Next album" ${w.i < w.ids.length - 1 ? '' : 'disabled'}>${icon('right')}</button>
+        <span class="spacer"></span><button class="bubble ghost" data-tw="done">Back to Tidy up</button></div>
+      <div class="tw-card" style="--dir:${dir}">
+        <div class="tw-art" style="--art:${esc(artCss(a, 'large'))}"></div>
+        <div class="tw-info">
+          <h2>${esc(a.title)}</h2>
+          <p class="muted">${artistLinks(a.artist)}${a.year ? ' · ' + a.year : ''} · ${a.tracks.length} song${a.tracks.length === 1 ? '' : 's'}${a.format ? ' · ' + esc(a.format) : ''}</p>
+          <div class="tw-issues">${iss.length ? iss.map((x) => `<div class="tw-issue"><span>${esc(x.t)}</span><button class="bubble" data-twfix="${x.k}">${esc(x.b)}</button></div>`).join('') : '<p class="muted">Nothing left to fix on this one.</p>'}</div>
+          <div class="tw-actions"><button class="bubble" data-tw="tags">${icon('tag')} Edit tags</button><button class="bubble" data-tw="open">Open</button><button class="bubble pink" data-tw="ok">${icon('check')} Looks right</button></div>
+        </div>
+      </div></div>`;
+    main.onclick = (e) => {
+      const b = e.target.closest('[data-tw]'), f = e.target.closest('[data-twfix]');
+      if (b) {
+        const k = b.dataset.tw;
+        if (k === 'prev') return this.go(-1);
+        if (k === 'next') return this.go(1);
+        if (k === 'done') { this.walk = null; return renderMain(true); }
+        if (k === 'tags') return TagStudio.open(a.id);
+        if (k === 'open') return Stage.show(a);
+        if (k === 'ok') { Repair.resolved(a); w.ids.splice(w.i, 1); return this.renderWalk(main, 1); }
+      }
+      if (f) {
+        const k = f.dataset.twfix;
+        if (k === 'dup') return Repair.conflict(a);
+        if (k === 'cross') return Repair.resolve(this.ctx.cross.get(a.id) || [], 'Songs you have twice', 'Keep one copy of each — the best is picked for you.', null);
+        if (k === 'gap') return Repair.missing(a);
+        if (k === 'lossy') { f.textContent = 'Looking…'; f.disabled = true; return QuickGet.start({ kind: 'album', artist: firstArtist(a.artist), album: a.title }, { play: false, prefs: { fmt: 'flac', qual: 'any' } }); }
+        if (k === 'untagged') return Identify.open(this.ctx.untagged.get(a.id) || []);
+        if (k === 'art') return ArtFinder.launch(a.tracks);
+      }
+    };
+  },
   render(main) {
-    const d = this.dupes(), u = this.upgrades(), n = this.untagged();
+    // a library reload (after a fix) redraws the album you're on with what's still left on it
+    if (this.walk) return this.renderWalk(main);
+    const d = this.dupes(), u = this.upgrades(), n = this.untagged(), todo = this.todo();
     main.innerHTML = headerHtml('Tidy up', '') + `<div class="tidy">
+      <section><h3>Album by album</h3><p class="muted">${todo.length ? `${todo.length} album${todo.length === 1 ? '' : 's'} to look at, one at a time` : 'Nothing to fix'}</p>${todo.length ? '<button class="bubble pink" data-tidy="walk">Start</button>' : ''}</section>
       <section><h3>Songs you have twice</h3><p class="muted">${d.length ? `${d.length} song${d.length === 1 ? '' : 's'} in your library more than once (on different albums too)` : 'None'}</p>${d.length ? '<button class="bubble" data-tidy="dupes">Choose which to keep…</button>' : ''}</section>
       <section><h3>Better copies</h3><p class="muted">${u.length ? `${u.length} album${u.length === 1 ? ' is' : 's are'} only here as MP3s under 256 kbps` : 'Every album is lossless or a good MP3'}</p>
         ${u.length ? `<div class="tidy-list">${u.slice(0, 60).map((a) => `<div class="tidy-row"><span><b>${esc(a.title)}</b> <span class="muted">${esc(a.artist)} · ${this.lossy(a)} kbps</span></span><button class="linkish" data-tidyup="${esc(a.id)}">Find FLAC</button></div>`).join('')}</div>` : ''}</section>
@@ -115,6 +187,7 @@ const Tidy = {
     main.oncontextmenu = null;
     main.onclick = (e) => {
       const b = e.target.closest('[data-tidy]');
+      if (b?.dataset.tidy === 'walk') return this.start();
       if (b?.dataset.tidy === 'dupes') return Repair.resolve(this.dupes(), 'Songs you have twice', 'Keep one copy of each — the best is picked for you.', null);
       if (b?.dataset.tidy === 'identify') return Identify.open(this.untagged().map((t) => t.id));
       const up = e.target.closest('[data-tidyup]'); if (up) { const a = S.albumById.get(up.dataset.tidyup); if (a) { up.textContent = 'Looking…'; QuickGet.start({ kind: 'album', artist: firstArtist(a.artist), album: a.title }, { play: false, prefs: { fmt: 'flac', qual: 'any' } }); } }
@@ -270,3 +343,10 @@ const Update = {
   },
 };
 
+
+/* (v29) ← and → step through Tidy up's albums (ahead of the seek keys) while it's showing */
+addEventListener('keydown', (e) => {
+  if (!Tidy.walk || S.source.kind !== 'tidy' || Stage.open || SlskTab.on || TagTab.on || $('.dlg') || e.target.closest?.('input, textarea, select, [contenteditable]') || e.ctrlKey || e.altKey || e.metaKey) return;
+  const d = { ArrowLeft: -1, ArrowRight: 1 }[e.key]; if (!d) return;
+  e.preventDefault(); e.stopImmediatePropagation(); Tidy.go(d);
+}, true);

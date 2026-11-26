@@ -3119,3 +3119,18 @@ body.link-over::after { content: 'Drop the link to open it'; position: fixed; in
 .crate-rail.many::-webkit-scrollbar { display: none; }
 .crate-rail.many button { flex: 0 0 22px; min-height: 22px; max-height: 22px; }
 .crate-rail.words { background: linear-gradient(to right, var(--bg) 78%, transparent); padding-right: 14px; }
+/* ---- v29: Tidy up, album by album */
+.tw { max-width: 980px; padding: 6px 0 40px; }
+.tw-nav { display: flex; align-items: center; gap: 10px; margin-bottom: 18px; }
+.tw-nav .icon-btn { width: 36px; height: 36px; background: var(--fill); }
+.tw-nav .icon-btn:disabled { opacity: .35; }
+.tw-count { font-size: 14px; color: var(--text-2); min-width: 72px; text-align: center; }
+.tw-count b { color: var(--text); }
+.tw-card { display: grid; grid-template-columns: minmax(180px, 320px) 1fr; gap: 28px; align-items: start; animation: tw-in .28s cubic-bezier(.16, 1, .3, 1) both; }
+@keyframes tw-in { from { opacity: 0; transform: translateX(calc(var(--dir, 0) * 18px)); } to { opacity: 1; transform: none; } }
+.tw-art { aspect-ratio: 1; background: var(--art, var(--fill)) center / cover; box-shadow: 0 14px 30px rgba(0, 0, 0, .25); }
+.tw-info h2 { margin: 0 0 4px; font-size: 26px; letter-spacing: -.01em; }
+.tw-issues { display: flex; flex-direction: column; gap: 8px; margin: 22px 0; }
+.tw-issue { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 10px 12px; background: var(--fill); }
+.tw-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.tw-issue .bubble { background: var(--panel); box-shadow: 0 0 0 1px var(--line); }
