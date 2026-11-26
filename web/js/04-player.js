@@ -372,7 +372,7 @@ const Marquee = {
     }
   },
 };
-addEventListener('resize', debounce(() => Marquee.fit(), 200));
+{ let mz = 0; addEventListener('resize', () => { cancelAnimationFrame(mz); mz = requestAnimationFrame(() => Marquee.fit()); }); }
 /* No hover tooltips anywhere: an element's title becomes its accessible name instead. */
 {
   const fix = (el) => { const t = el.getAttribute('title'); if (t && !el.hasAttribute('aria-label') && !el.textContent.trim()) el.setAttribute('aria-label', t); el.removeAttribute('title'); };

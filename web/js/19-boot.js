@@ -103,7 +103,8 @@ Cols.apply();
 $('#splitQ').addEventListener('pointerdown', (e) => Cols.drag('q', e));
 $('#splitSide').addEventListener('pointerdown', (e) => Cols.drag('side', e));
 $('#sideToggle').onclick = () => { S.side = !S.side; LS.set('side', S.side); $('#body').classList.toggle('no-side', !S.side); };
-addEventListener('resize', debounce(() => { if ($('#songsBody')) drawSongRows(true); if (S.view === 'crate') placeCrateFade(); }, 120));
+// (v29) every frame while the window is being resized, not once it's let go
+{ let rz = 0; addEventListener('resize', () => { cancelAnimationFrame(rz); rz = requestAnimationFrame(() => { if ($('#songsBody')) drawSongRows(true); if (S.view === 'crate') placeCrateFade(); }); }); }
 
 (async function boot() {
   if (POP) return Pop.boot(POP);

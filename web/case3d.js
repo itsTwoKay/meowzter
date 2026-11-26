@@ -951,6 +951,9 @@ export class CrateScene {
     this.pool = []; this.rows = []; this.cols = []; this.tex = new Map(); this.loadingTex = new Set();
     this.row = new Spring(0, 190, 24);
     this.tilt = { x: new Spring(0, 90, 13), y: new Spring(0, 90, 13) };
+    // (v29) zoom: 1 is the usual close view; less pulls the camera back to show more albums across
+    // and more of the rows before this one
+    this.zoom = new Spring(1, 140, 24);
     this.sens = 1; this.hiddenId = null; this.running = false; this.alive = true;
     this.focusX = 0.5; // where the front case sits across the canvas (0 = left edge, 0.5 = middle)
     this.renderer.autoClear = false;
@@ -995,8 +998,13 @@ export class CrateScene {
     this.camera.updateProjectionMatrix();
     this.canvas.parentElement?.style.setProperty('--fx', String(this.focusX));
     this.onLayout?.();
+    // (v29) resizing the canvas clears it: draw again right away, so a window being resized never
+    // shows an empty frame
+    if (this.ready && this.alive) { try { this.frame(performance.now()); } catch { /* next frame draws */ } }
     this.kick();
   }
+  /** (v29) How close the camera sits (1 = usual; smaller shows more rows and columns); glides there. */
+  setZoom(z, snap) { if (snap) this.zoom.snap(z); else this.zoom.t = z; this.kick(); }
   /** rows: [{ label, items: [{ id, title, artist, art, color }] }] */
   setRows(rows, r = 0, c = 0) {
     this.rows = rows;
@@ -1048,7 +1056,7 @@ export class CrateScene {
         if (!this.alive) { t?.dispose(); return; }
         this.tex.set(key, t ? dress(t, true) : dress(placeholderCover(item, 256), false));
         const inUse = new Set(this.pool.map((c) => c.boundTex));
-        for (const [k, old] of this.tex) { if (this.tex.size <= 90) break; if (!inUse.has(old)) { this.tex.delete(k); old.dispose(); } }
+        for (const [k, old] of this.tex) { if (this.tex.size <= (this.texCap || 90)) break; if (!inUse.has(old)) { this.tex.delete(k); old.dispose(); } }
         this.kick();
       });
     }
@@ -1067,15 +1075,19 @@ export class CrateScene {
     for (const s of this.cols) if (!this.dragging || s !== this.cols[this.rowIndex]) { s.step(dt / 2); s.step(dt / 2); }
     this.tilt.x.step(dt); this.tilt.y.step(dt);
     const rp = this.row.v, R = this.rows.length;
+    this.zoom.step(dt);
+    const zv = Math.max(0.3, this.zoom.v), up = 1.35 + (1 / zv - 1) * 1.2;
+    this.camera.position.z = 560 / zv; this.camera.position.y = 10 + (1 / zv - 1) * 120;
     let uploads = 0, busyUpload = false;
     // which (row, column) slots are on screen
     const want = [];
-    for (let r = Math.max(0, Math.floor(rp) - 1); r <= Math.min(R - 1, Math.ceil(rp) + 1); r++) {
-      const dr = r - rp; if (Math.abs(dr) > 1.35) continue;
-      const p = this.cols[r].v, n = this.rows[r].items.length, span = Math.abs(dr) < 0.6 ? 7 : 5;
+    for (let r = Math.max(0, Math.floor(rp - up)); r <= Math.min(R - 1, Math.ceil(rp) + 1); r++) {
+      const dr = r - rp; if (dr < -up || dr > 1.35) continue;
+      const p = this.cols[r].v, n = this.rows[r].items.length, span = Math.ceil((Math.abs(dr) < 0.6 ? 7 : 5) / zv);
       for (let i = Math.max(0, Math.floor(p) - span); i <= Math.min(n - 1, Math.ceil(p) + span); i++) want.push([r, i, `${r}:${i}`]);
     }
     const wantKeys = new Set(want.map((w) => w[2]));
+    this.texCap = Math.max(90, want.length + 30);
     const free = [], have = new Map();
     for (const c of this.pool) { if (c.key && wantKeys.has(c.key) && !have.has(c.key)) have.set(c.key, c); else { c.key = null; free.push(c); } }
     for (const [r, i, key] of want) {
@@ -1099,7 +1111,7 @@ export class CrateScene {
     }
     for (const c of free) if (!c.key) c.group.visible = false;
     if (draw) this.draw();
-    return busyUpload || this.dragging || !this.row.settled || this.cols.some((s) => !s.settled) || !this.tilt.x.settled || !this.tilt.y.settled || this.loadingTex.size > 0;
+    return busyUpload || this.dragging || !this.row.settled || !this.zoom.settled || this.cols.some((s) => !s.settled) || !this.tilt.x.settled || !this.tilt.y.settled || this.loadingTex.size > 0;
   }
   /** Mirror pass (the front row flipped about the floor, so reflections move with every case), floor sheen, then the cases. */
   draw() {

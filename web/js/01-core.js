@@ -1038,9 +1038,16 @@ const TabFreeze = {
   },
   off() { const b = $('#tabsBar'); if (!b.classList.contains('frozen')) return; b.classList.remove('frozen'); this.pad = 0; b.style.setProperty('--tab-pad', '0px'); TabScroll.sync(); },
 };
-$('.tabs-wrap').addEventListener('mouseleave', () => TabFreeze.off());
-// (and whenever the mouse is anywhere else — a leave can be missed when the tab under it goes away)
-document.addEventListener('pointermove', (e) => { if (TabFreeze.pad && !e.target.closest?.('.tabs-wrap')) TabFreeze.off(); }, { passive: true });
+/* (v29) The tabs keep their sizes after a close until the mouse really leaves the tab headers: anywhere
+   along the top bar (and a little below it, for a hand that drifts) still counts as on them, so the next
+   tab's × stays under the mouse however it moves there. Further down the page, out of the window, or
+   the window losing focus, and they close up. */
+document.addEventListener('pointermove', (e) => {
+  if (!$('#tabsBar').classList.contains('frozen')) return;
+  const bar = $('.topbar').getBoundingClientRect();
+  if (e.clientY > bar.bottom + 30) TabFreeze.off();
+}, { passive: true });
+document.documentElement.addEventListener('mouseleave', () => TabFreeze.off());
 addEventListener('blur', () => TabFreeze.off());
 /* A full tab strip scrolls sideways: the wheel over any tab moves it, and fades at the ends show
    there's more. The + stays outside the strip, always in reach. */
@@ -1090,6 +1097,7 @@ function headerHtml(title, sub, extra = '') {
   return `<div class="view-title"><h1>${title}</h1><span class="sub">${sub}</span>${lib && S.view === 'grid' ? '<span class="sel-count" id="selCount" hidden></span>' : ''}<span class="spacer"></span>${extra}
     ${lib ? `<div class="seg" role="group" aria-label="View">${[['grid', 'Albums'], ['crate', 'Crate'], ['songs', 'Songs']].map(([v, l]) => `<button data-view="${v}" aria-pressed="${S.view === v}">${l}</button>`).join('')}</div>
     <label class="pick">Sort <select id="sortSel">${opt(SORTS, S.sort)}</select></label>` : ''}
+    ${lib && S.view === 'crate' ? `<span class="pick gdim"><span class="gd">Zoom<button data-cz="-1" aria-label="Zoom out: more rows and columns">−</button><b id="cz-v">${CrateZoom.label()}</b><button data-cz="1" aria-label="Zoom in">+</button></span></span>` : ''}
     ${lib && S.view === 'grid' ? `<label class="pick">Group <select id="groupSel">${opt(GROUPS, S.group)}</select></label>
     <span class="pick gdim" title="Albums across and rows down: they stay put when the window or the queue changes size — the albums scale instead">${['cols', 'rows'].map((k) => `<span class="gd" data-gdk="${k}">${k === 'cols' ? 'Columns' : 'Rows'}<button data-gd="${k}" data-d="-1" aria-label="Fewer ${k === 'cols' ? 'columns' : 'rows'}">−</button><b id="gd-${k}">${Grid[k] || ''}</b><button data-gd="${k}" data-d="1" aria-label="More ${k === 'cols' ? 'columns' : 'rows'}">+</button></span>`).join('')}</span>` : ''}
   </div>`;
@@ -1098,6 +1106,16 @@ function syncViewSeg() { $$('.view-title [data-view]').forEach((b) => b.setAttri
 function setView(v) { if (v !== S.view) Tabs.go({ view: v }); }
 $('#main').addEventListener('click', (e) => { const b = e.target.closest('.view-title [data-view]'); if (b) { e.stopPropagation(); setView(b.dataset.view); } }, true);
 $('#main').addEventListener('click', (e) => { const b = e.target.closest('[data-gd]'); if (b) { e.stopPropagation(); Grid.bump(b.dataset.gd, +b.dataset.d); } }, true);
+/** (v29) The crate's zoom: zoomed out, the camera pulls back to show more albums across and more of the
+    rows before the one you're on. Kept between visits. */
+const CrateZoom = {
+  levels: [0.45, 0.6, 0.78, 1],
+  get i() { return clamp(+LS.get('crateZoom', 3), 0, this.levels.length - 1); },
+  get v() { return this.levels[this.i]; },
+  label() { return `${Math.round(this.v * 100)}%`; },
+  step(d) { LS.set('crateZoom', clamp(this.i + d, 0, this.levels.length - 1)); Crate?.setZoom(this.v); const b = $('#cz-v'); if (b) b.textContent = this.label(); },
+};
+$('#main').addEventListener('click', (e) => { const b = e.target.closest('[data-cz]'); if (b) { e.stopPropagation(); CrateZoom.step(+b.dataset.cz); } }, true);
 $('#main').addEventListener('change', (e) => {
   if (e.target.id === 'sortSel' || e.target.id === 'groupSel') {
     const was = Place.get(); Place.remember();
@@ -1712,6 +1730,26 @@ function renderGrid(main, head) { VGrid.build(main, head); }
    queue changes size, the albums scale to fit instead of columns dropping out of view. Set them with the
    Columns / Rows buttons in the header; Ctrl + and Ctrl − (or Ctrl + wheel) make albums bigger or
    smaller (fewer or more of them); Ctrl 0 goes back to a comfortable default for the window. */
+/* (v29) Bigger or smaller albums glide to their new size and place instead of jumping: each album on
+   screen is measured before and after, then eased from where it was (ease-out, so it answers at once).
+   It measures where they are mid-glide, so quick steps (Ctrl + wheel) chain smoothly. */
+function flipTiles(change) {
+  const main = $('#main');
+  if (!(S.view === 'grid' && VGrid.host?.isConnected) || matchMedia('(prefers-reduced-motion: reduce)').matches) return change();
+  const before = new Map();
+  for (const t of $$('.tile[data-a]', main)) { const r = t.getBoundingClientRect(); if (r.width && r.bottom > -40 && r.top < innerHeight + 40) before.set(t.dataset.a, r); }
+  change();
+  const ease = 'cubic-bezier(.16, 1, .3, 1)';
+  for (const t of $$('.tile[data-a]', main)) {
+    t.getAnimations().forEach((x) => { if (x.id === 'zoom') x.cancel(); });
+    const b = t.getBoundingClientRect(); if (!b.width || b.bottom < -40 || b.top > innerHeight + 40) continue;
+    const a = before.get(t.dataset.a);
+    if (!a) { t.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 240, easing: ease, id: 'zoom' }); continue; }
+    const dx = a.left - b.left, dy = a.top - b.top, sc = a.width / b.width;
+    if (Math.abs(dx) < 0.5 && Math.abs(dy) < 0.5 && Math.abs(sc - 1) < 0.005) continue;
+    t.animate([{ transformOrigin: '0 0', transform: `translate(${dx}px, ${dy}px) scale(${sc})` }, { transformOrigin: '0 0', transform: 'none' }], { duration: 280, easing: ease, id: 'zoom' });
+  }
+}
 const Grid = {
   cols: +LS.get('gridCols', 0) || 0, rows: +LS.get('gridRows', 0) || 0,
   save() { LS.set('gridCols', this.cols); LS.set('gridRows', this.rows); for (const k of ['cols', 'rows']) { const b = $(`#gd-${k}`); if (b) b.textContent = this[k]; } },
@@ -1724,7 +1762,7 @@ const Grid = {
   },
   bump(k, d) {
     this[k] = clamp((this[k] || 1) + d, 1, k === 'cols' ? 24 : 12);
-    this.save(); if (S.view === 'grid' && VGrid.host?.isConnected) VGrid.layout(true);
+    this.save(); flipTiles(() => { if (S.view === 'grid' && VGrid.host?.isConnected) VGrid.layout(true); });
   },
 };
 const Density = {
@@ -1736,7 +1774,7 @@ const Density = {
       Grid.cols = c; Grid.rows = clamp(Math.round(r0 * c / c0), 1, 12);
     }
     Grid.save();
-    if (S.view === 'grid' && VGrid.host?.isConnected) VGrid.layout(true);
+    flipTiles(() => { if (S.view === 'grid' && VGrid.host?.isConnected) VGrid.layout(true); });
     toast(`${Grid.cols} × ${Grid.rows} albums`);
   },
 };
@@ -1868,6 +1906,7 @@ function renderCrate(main, head) {
     Crate = new CrateScene(crateEl.querySelector('canvas'), { flat: FLAT, onLayout: () => requestAnimationFrame(placeCrateFade), wheelStep: quickStepper(), onChange: crateChanged, onOpen: (r, i, rect) => Stage.show(crateRows[r].items[i], null, rect) });
     Crate.setTheme(Theme.dark);
     if (Tint.floor) Crate.setFloor(Tint.floor);
+    Crate.setZoom(CrateZoom.v, true);
   }
   Crate.sens = scrollSens();
   crateRows = crateGroups(S.list);
