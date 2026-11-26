@@ -428,6 +428,9 @@ setInterval(() => Spin.sync(), 1500);
 onAudio('play', () => { DockSpec.start(); if (Lyr.active()) Lyr.loop(); document.body.classList.add('playing'); $('#playBtn').innerHTML = glyph('pause'); $('#playBtn').setAttribute('aria-label', 'Pause'); P.onPlayState(); });
 onAudio('pause', () => { if (P.waiting) return; Gapless.unschedule(); document.body.classList.remove('playing'); $('#playBtn').innerHTML = glyph('play'); $('#playBtn').setAttribute('aria-label', 'Play'); P.onPlayState(); LS.set('qpos', P.audio.currentTime); });
 onAudio('seeking', () => Gapless.unschedule());
+// (v29) a song that stops to buffer, or whose length is corrected, has its hand-over timed again
+onAudio('waiting', () => Gapless.unschedule());
+onAudio('durationchange', () => Gapless.unschedule());
 /* A streamed song whose connection broke (or that stopped short of its end) is picked up again where
    it was, a few times, before giving up on it. */
 const Resume = {
@@ -597,6 +600,12 @@ const Gapless = {
     if (!this.on || P.repeat === 'one' || P.sleepMode === 'track') return;
     const el = P.audio, cur = P.current();
     if (!cur || el.paused || !isFinite(el.duration)) return;
+    // (v29) the browser's idea of the length is off from the real one (a VBR MP3 without its index, a
+    // stream still arriving): timing a hand-over from it would cut the song short, so this one simply
+    // plays to its own end and the next starts then
+    if (cur.duration && Math.abs(el.duration - cur.duration) > 2) return;
+    // nothing is timed while the song is still buffering (its clock has stopped, the hand-over's hasn't)
+    if (el.readyState < 3) { this.unschedule(); return; }
     const rem = el.duration - el.currentTime;
     if (rem > 30) return;
     let n = P.idx + 1;
@@ -635,6 +644,7 @@ const Gapless = {
     nx.cs = true;
     const tail = (await this.probe(P.current())).tail || 0;
     if (this.next !== nx || el.paused) { if (this.next === nx) nx.cs = null; return; }
+    nx.tail = tail;
     const rem = (el.duration - tail - el.currentTime) / (el.playbackRate || 1);
     nx.fade = Math.min(this.fade(P.current(), S.tracks[nx.id]), Math.max(0, rem - 0.2));
     const tEnd = ctx.currentTime + rem - nx.fade;
@@ -649,6 +659,10 @@ const Gapless = {
   unschedule() { const nx = this.next; if (nx?.cs && nx.cs !== true) { nx.cs.onended = null; try { nx.cs.stop(); } catch { /* already stopped */ } } if (nx) nx.cs = null; },
   handoff(nx, tEnd) {
     if (this.next !== nx || P.audio.paused || P.queue[nx.idx] !== nx.id || !nx.ready) return;
+    // (v29) where the song really is now: if it fell behind the timer (it stalled to buffer, or its
+    // length changed), it isn't cut short — the hand-over is timed again from here
+    { const o = P.audio, left = (o.duration - (nx.tail || 0) - o.currentTime) / (o.playbackRate || 1);
+      if (!isFinite(left) || left > (nx.fade || 0) + 0.35) { nx.cs = null; return; } }
     const ctx = P.ctx, old = P.audio, now = ctx.currentTime, wall = performance.now();
     const start = Math.max(now, tEnd - 0.006), F = nx.fade > 0.05 ? nx.fade : 0.022, N = nx.fade > 0.05 ? 128 : 32;
     const down = new Float32Array(N), up = new Float32Array(N);

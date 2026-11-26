@@ -135,7 +135,9 @@ $('#sideToggle').onclick = () => { S.side = !S.side; LS.set('side', S.side); $('
   }, { timeout: 2500 });
   requestAnimationFrame(() => { $('#main').scrollTop = Tabs.cur.scroll || 0; });
   // a song you don't have is found when you press play, not at start-up
-  if (P.current() && !(P.current().lazy && !P.current().url)) { P.audio.src = srcOf(P.current()); const pos = LS.get('qpos', 0); P.audio.addEventListener('loadedmetadata', () => { if (pos) P.audio.currentTime = pos; setSeekUi(P.audio.currentTime, P.audio.duration); }, { once: true }); P.onTrack(); }
+  if (P.current() && !(P.current().lazy && !P.current().url)) { P.audio.src = srcOf(P.current()); const pos = LS.get('qpos', 0); P.audio.addEventListener('loadedmetadata', () => { if (pos) P.audio.currentTime = pos; setSeekUi(P.audio.currentTime, P.audio.duration); }, { once: true }); }
+  // (v29) the player bar shows the song you left off on either way (a streamed one too, before it's found)
+  if (P.current()) P.onTrack();
   pollScan();
   // the desktop window appears once the library is really there: fonts in, and the covers on screen decoded
   (async () => {
