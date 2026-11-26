@@ -34,6 +34,26 @@ async def main():
         # smart shuffle keeps every song
         ok = await pa.evaluate("(() => { const ids = Object.keys(cdshelf.S.tracks).slice(0, 12); const o = cdshelf.SmartShuffle.order(ids.slice()); return o.length === ids.length && new Set(o).size === ids.length; })()")
         check("smart shuffle is a permutation", ok)
+        # (v29) Tidy up, album by album: starts, and → goes to the next album
+        await pa.evaluate("document.querySelector('[data-src=tidy]').click()"); await pa.wait_for_timeout(1500)
+        if await pa.evaluate("!!document.querySelector('[data-tidy=walk]')"):
+            await pa.evaluate("document.querySelector('[data-tidy=walk]').click()"); await pa.wait_for_timeout(500)
+            c1 = await pa.evaluate("document.querySelector('.tw-count')?.textContent")
+            await pa.keyboard.press("ArrowRight"); await pa.wait_for_timeout(400)
+            c2 = await pa.evaluate("document.querySelector('.tw-count')?.textContent")
+            check("tidy: album by album steps", bool(c1) and c1 != c2 or (c1 or '').endswith('of 1'), (c1, c2))
+            await pa.evaluate("document.querySelector('[data-tw=done]')?.click()")
+        # (v29) a missing cover is the record picture; the queue has a shuffle button
+        check("missing cover is the record", await pa.evaluate("cdshelf.knownColor({ id: 'x', has_art: false }).bs === 0"))
+        check("queue shuffle button", await pa.evaluate("!!document.querySelector('#qShuffle')"))
+        # (v29) the crate zooms out and back
+        await pa.evaluate("cdshelf.Tabs.switch(0)"); await pa.wait_for_timeout(500)
+        await pa.evaluate("document.querySelector('.view-title [data-view=crate]').click()"); await pa.wait_for_timeout(1500)
+        if await pa.evaluate("!!document.querySelector('[data-cz]')"):
+            await pa.evaluate("document.querySelector('[data-cz=\"-1\"]').click()"); await pa.wait_for_timeout(300)
+            check("crate zoom", (await pa.evaluate("document.querySelector('#cz-v').textContent")) != "100%")
+            await pa.evaluate("document.querySelector('[data-cz=\"1\"]').click()")
+        else: check("crate zoom", False, "no zoom buttons")
         # settings sections
         await pa.evaluate("cdshelf.Settings.open('remote')"); await pa.wait_for_timeout(1200)
         check("settings: crossfade", await pa.evaluate("!!document.querySelector('#xfSet')"))

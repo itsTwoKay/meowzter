@@ -48,6 +48,12 @@ The desktop app remembers its window size and position.
 - Clicking **Meowzter** at the top left goes back to the top of the view (in a playlist: back to your albums). The little visualizer in the player bar opens the equalizer.
 - Pop-ups, the queue and the visualizer close when you click elsewhere. Covers you pick for an album show everywhere at once.
 - **Resizable columns**: drag the edge of the queue or the library sidebar.
+- **Drives that aren't plugged in** (an SD card, a USB drive): their albums stay in the library, see-through with a yellow edge, and play again the moment the drive is back — without reading every file again.
+- **Missing covers** show a plain record (grey disc on black), everywhere.
+- **Crate zoom**: *Zoom − +* in the crate's header pulls the view back for more albums across and the rows before the one you're on. Sorted by genre or year, the rail on the left lists whole genre names and decades, one entry per genre whatever its spelling, and scrolls when the list is long.
+- Sorted by genre, each album shows its genre after its year.
+- Changing the album size (*Columns*, *Rows*, Ctrl + wheel) glides the albums to their new size and place.
+- **Colours**: a new album's colours arrive in two parts — most of the way at once, then a slow settle.
 
 **Album art: flat covers or 3D jewel cases**
 - By default every album is its flat cover with a soft shadow — in the grid, in the crate (a mirrored cover-flow row) and when you open one (click the cover and the CD slides out of the sleeve).
@@ -80,10 +86,12 @@ The desktop app remembers its window size and position.
 
 **Queue**
 - The queue is a column on the left that looks just like the library column beside it. The button at the top left (or Q) shows or hides it.
-- Drag songs, whole CDs or tracklist rows into it from anywhere; the songs below the pointer slide apart to show exactly where the drop will land. Drag inside the panel to reorder.
+- Drag songs, whole albums or tracklist rows into it from anywhere; the songs below the pointer slide apart to show exactly where the drop will land. Drag inside the panel to reorder.
 - **In an open album**: Ctrl+click picks songs one by one, Shift+click picks a run of them, Ctrl+A picks them all, Esc lets go (a plain click still plays). Drag the picked songs out and the queue slides out over the album, ready for the drop. Right-click them to play, queue, add to a playlist, edit their tags, send them to the Tags tab or the Auto-Tagger, or copy them.
 - When it's hidden, hover the far-left edge of the window (or drag a song there) and it slides out over the page; it tucks itself away again after the drop or when you move off.
 - Moving bars mark the playing song in the tracklist, songs table, queue, grid and crate.
+- The shuffle button in the queue's header shuffles what's still to come; the song playing carries on.
+- **Its own window** (the ↗ in its header): every song shows, streamed ones too, with covers, in the same colours as the main window, following them as they change.
 
 **Playing**
 - **Gapless playback**: songs on an album run straight into each other. The next song is loaded on a second player ahead of time and started on the audio clock, with a 20 ms cross-fade to hide the seam. Settings → Playback; *Trim the silence at the start of MP3s* also skips the encoder's silent lead-in (measured once per file).
@@ -224,6 +232,8 @@ Meowzter doesn't download from Spotify — that would mean getting around the co
 **Artists.** Every artist's name is a link — in albums, song lists, the queue, the player bar, search — to their page: popular songs, the whole discography (Deezer's and YouTube Music's together, so new releases and the songs they feature on are there too) — what's in your library ticked, what's missing faded, filter by albums, singles, features, in your library or missing — and *Fans also like*. A missing album opens with its songs ready to stream or download. Album names in the player bar open the album the same way.
 
 **Albums with problems.** An album with the same song twice gets *Fix conflict*: pick which copy to keep (the best one is picked for you) and remove or delete the rest. An album with songs missing gets *Find missing*: the songs it lacks, to play or download. Both are on the open album and in its menu.
+
+**Tidy up, album by album.** *Tidy up → Album by album* goes through every album with something to fix, one at a time (← and → or the arrows): what's wrong with it — songs on it twice, songs on other albums too, songs missing, low-bitrate MP3s, songs without tags, no cover — each with its fix, plus *Edit tags*, *Open* and *Looks right*.
 
 **History.** The clock at the top right lists what's happened: downloads that finished or didn't, tags written, covers changed, playlists saved, albums removed.
 

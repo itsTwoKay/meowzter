@@ -53,5 +53,21 @@ check("streamed album finished", w["state"] == "done" and w["done"] == 3, w)
 check("new releases answer", "albums" in api(A, "/api/releases?artists=Chrome%20Angels"))
 check("remote pairing", "url" in api(A, "/api/remote/pair"))
 check("update check answers", "current" in api(A, "/api/update/check"))
+# (v29) a music folder on a drive that's pulled out: its albums stay, marked offline; back when it returns
+import os, shutil
+lb = api(B, "/api/library"); root = lb["roots"][0]
+sd = root.rstrip("/\\") + "-sd"; shutil.rmtree(sd, ignore_errors=True); os.makedirs(sd)
+first = sorted(d for d in os.listdir(root) if os.path.isdir(os.path.join(root, d)))[0]
+shutil.move(os.path.join(root, first), os.path.join(sd, first)); time.sleep(5)
+api(B, "/api/roots", {"roots": [root, sd]}); time.sleep(3)
+n_before = len(api(B, "/api/library")["albums"])
+os.rename(sd, sd + "-out"); time.sleep(9)
+l2 = api(B, "/api/library"); off = [a for a in l2["albums"] if a.get("off")]
+check("unplugged drive: albums kept", len(l2["albums"]) == n_before, (n_before, len(l2["albums"])))
+check("unplugged drive: marked offline", len(off) >= 1, [a["title"] for a in l2["albums"]])
+os.rename(sd + "-out", sd); time.sleep(9)
+l3 = api(B, "/api/library")
+check("drive back: online again", not any(a.get("off") for a in l3["albums"]) and len(l3["albums"]) == n_before)
+shutil.move(os.path.join(sd, first), os.path.join(root, first)); api(B, "/api/roots", {"roots": [root]}); shutil.rmtree(sd, ignore_errors=True)
 print("FAILED:", fails) if fails else print("api: all passed")
 raise SystemExit(1 if fails else 0)

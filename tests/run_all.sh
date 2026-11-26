@@ -1,7 +1,7 @@
 #!/bin/bash
 # One command for the whole test suite:  tests/run_all.sh  [--release]
-# Builds CD Shelf, makes small test libraries, starts a stand-in for the internet (mock.py) and two
-# copies of CD Shelf that become friends, then runs the API and browser tests against them.
+# Builds Meowzter, makes small test libraries, starts a stand-in for the internet (mock.py) and two
+# copies of Meowzter that become friends, then runs the API and browser tests against them.
 set -u
 cd "$(dirname "$0")/.."
 PROFILE=fast; [ "${1:-}" = "--release" ] && PROFILE=release
