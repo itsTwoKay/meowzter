@@ -41,18 +41,34 @@ const Q = {
       <div class="q-text"><b>${now ? WAVE : ''}${esc(t.title)}</b><span>${artistLinks(t.artist)}</span></div>
       <span class="t">${fmt(t.duration)}</span>${now ? '' : `<button class="x" data-rm="${qi}" aria-label="Remove from queue" title="Remove">${icon('x')}</button>`}</div>`;
   },
-  render() {
+  /** What the list shows depends on: which songs, in what order, where we are, the selection. */
+  sig() { return `${P.idx}|${P.soft}|${P.softName || ''}|${P.queue.length}|${P.queue.join(',')}|${[...this.sel].join(',')}`; },
+  render(opts) {
     if (!(this.open || this.peek) || DnD.active) return;
+    // (v29) play / pause / buffering don't change the list: nothing to redraw
+    const sig = this.sig();
+    if (opts?.ifChanged && sig === this.lastSig && this.list.childElementCount) return;
+    this.lastSig = sig;
+    cancelIdle(this.moreT);
     const cur = P.current(), rest = Math.max(0, P.queue.length - P.idx - 1);
     const next = P.queue.slice(P.idx + 1, P.idx + 1 + 200);
     this.artBudget = 40; // looking a streamed song's cover up by name: only for the first few
     const left = next.reduce((n, id) => n + (S.tracks[id]?.duration || 0), 0);
     const softAt = P.soft >= 0 ? Math.max(0, P.soft - P.idx - 1) : -1;
+    const row = (id, k) => (k === softAt ? `<h4 class="q-soft">${icon('radio')} Next from ${esc(P.softName || 'radio')}</h4>` : '') + this.item(S.tracks[id], P.idx + 1 + k);
     this.list.innerHTML = `<h4>Now playing</h4>${cur ? this.item(cur, P.idx, true) : '<p class="q-empty">Nothing playing.</p>'}
       <h4>${softAt === 0 ? '' : 'Next up'} ${rest && softAt !== 0 ? `<span>${rest} song${rest === 1 ? '' : 's'} · ${fmtLong(left)}</span>` : ''}</h4>
-      <div class="q-next" id="qNext">${next.map((id, k) => (k === softAt ? `<h4 class="q-soft">${icon('radio')} Next from ${esc(P.softName || 'radio')}</h4>` : '') + this.item(S.tracks[id], P.idx + 1 + k)).join('')}
+      <div class="q-next" id="qNext">${next.slice(0, 50).map(row).join('')}
         <div class="q-drop" id="qDrop">${rest ? 'Drop here' : 'Drop songs or albums here'}</div></div>
       ${rest > next.length ? `<p class="q-empty">+ ${rest - next.length} more</p>` : ''}`;
+    // (v29) the first 50 straight away (more than a screen); the rest once the page is idle
+    let at = 50;
+    const more = () => {
+      if (this.lastSig !== sig || at >= next.length) return;
+      $('#qDrop', this.list)?.insertAdjacentHTML('beforebegin', next.slice(at, at + 40).map((id, k) => row(id, at + k)).join(''));
+      at += 40; this.moreT = idle(more);
+    };
+    if (next.length > 50) this.moreT = idle(more);
   },
   remove(qi) { this.removeMany([qi]); },
   /** Take several songs out at once (the selection), never the one playing. */

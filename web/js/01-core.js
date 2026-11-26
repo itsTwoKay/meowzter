@@ -229,6 +229,7 @@ function wantColor(a, cb) {
   pumpColors();
 }
 const idle = window.requestIdleCallback ? (f) => requestIdleCallback(f, { timeout: 600 }) : (f) => setTimeout(f, 16);
+const cancelIdle = (h) => { if (h == null) return; if (window.cancelIdleCallback && window.requestIdleCallback) cancelIdleCallback(h); else clearTimeout(h); };
 function pumpColors() {
   if (colorBusy < 2 && colorQ.length && !pumpColors.q) { pumpColors.q = true; idle(() => { pumpColors.q = false; pumpColorsNow(); }); }
 }
@@ -1247,14 +1248,26 @@ const Tint = {
     const g = (c) => { c = Math.max(0, Math.min(1, c)); return c <= 0.0031308 ? 12.92 * c : 1.055 * c ** (1 / 2.4) - 0.055; };
     return [g(4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s2), g(-1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s2), g(-0.0041960863 * l - 0.7034186147 * m + 1.707614701 * s2)];
   },
-  /* (v28) A palette change is set once, in one go, and the page cross-fades from a picture of how it
-     looked to how it looks now — on the graphics card (View Transitions), so nothing is restyled
-     frame by frame and the page stays responsive while it fades. Where that isn't available, the
-     colours step across instead (below). */
+  /* (v29) The colour change front-loads: about 80% of the way in a quick burst (~150 ms, so a click
+     answers at once), then a slow fade over the last 20% into the new colour (~1.1 s). Two ways to
+     draw it: stepping the colours directly (default: nothing is snapshotted, scrolling and clicking
+     carry on untouched, and a new album retargets from wherever the colours are), or a whole-page
+     cross-fade on the graphics card (View Transitions) with the same curve. */
+  mode: 'step',
+  QUICK: 150, D: 1300,
+  /** How far along (0–1) the colour is, t ms after the change started. */
+  curve(t) {
+    const Q = this.QUICK, D = this.D;
+    if (t <= 0) return 0;
+    if (t < Q) { const x = t / Q; return 0.8 * (1 - (1 - x) ** 3); }
+    if (t >= D) return 1;
+    const k = 4, x = (t - Q) / (D - Q);
+    return 0.8 + 0.2 * (1 - Math.exp(-k * x)) / (1 - Math.exp(-k));
+  },
   glide(from, to, done) {
     cancelAnimationFrame(this.raf);
     const root = document.documentElement.style;
-    if (document.startViewTransition && !matchMedia('(prefers-reduced-motion: reduce)').matches && !document.hidden) {
+    if (this.mode === 'vt' && document.startViewTransition && !matchMedia('(prefers-reduced-motion: reduce)').matches && !document.hidden) {
       const set = () => { for (const [n, c] of Object.entries(to)) root.setProperty(n, this.css(c)); this.shown = done ? null : { ...to }; done?.(); };
       try { this.vt?.skipTransition?.(); } catch {}
       document.documentElement.classList.add('vt-tint');
@@ -1265,25 +1278,28 @@ const Tint = {
         return;
       } catch { document.documentElement.classList.remove('vt-tint'); }
     }
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches || document.hidden) {
+      for (const [n, c] of Object.entries(to)) root.setProperty(n, this.css(c));
+      this.shown = done ? null : { ...to }; done?.(); return;
+    }
     return this.step(from, to, done);
   },
   step(from, to, done) {
     const root = document.documentElement.style, names = Object.keys(to);
     const a = {}, b = {};
     for (const n of names) { b[n] = this.lab(to[n]); a[n] = this.lab(from[n] || to[n]); }
-    const t0 = performance.now(), D = 800;
-    const ease = (x) => (x < 0.5 ? 4 * x * x * x : 1 - (-2 * x + 2) ** 3 / 2);
-    // every colour change makes the whole page restyle, so it's done at most 40 times a second, and
-    // what's on screen is remembered (no asking the page for it, which would force a restyle too)
+    const t0 = performance.now();
+    // every colour change restyles the page, so: every frame during the quick burst, then the slow
+    // tail (where each step is a sliver of a change) about 14 times a second
     let lastT = 0;
     const step = (t) => {
-      const p = Math.min(1, (t - t0) / D), e = ease(p);
-      if (p < 1 && t - lastT < 24) { this.raf = requestAnimationFrame(step); return; }
+      const dt = t - t0, e = this.curve(dt), fin = dt >= this.D;
+      if (!fin && dt > this.QUICK && t - lastT < 70) { this.raf = requestAnimationFrame(step); return; }
       lastT = t;
       const shown = {};
-      for (const n of names) { const x = a[n], y = b[n]; const c = this.unlab([x[0] + (y[0] - x[0]) * e, x[1] + (y[1] - x[1]) * e, x[2] + (y[2] - x[2]) * e]); shown[n] = c; root.setProperty(n, this.css(c)); }
+      for (const n of names) { const x = a[n], y = b[n]; const c = fin ? to[n] : this.unlab([x[0] + (y[0] - x[0]) * e, x[1] + (y[1] - x[1]) * e, x[2] + (y[2] - x[2]) * e]); shown[n] = c; root.setProperty(n, this.css(c)); }
       this.shown = shown;
-      if (p < 1) this.raf = requestAnimationFrame(step); else { if (done) { this.shown = null; done(); } }
+      if (!fin) this.raf = requestAnimationFrame(step); else if (done) { this.shown = null; done(); }
     };
     this.raf = requestAnimationFrame(step);
   },

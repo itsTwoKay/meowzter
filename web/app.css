@@ -3077,6 +3077,7 @@ body.link-over::after { content: 'Drop the link to open it'; position: fixed; in
 .sr-pic { position: relative; }
 /* ---- v28: colour changes cross-fade on the graphics card; the page underneath stays live and clickable */
 ::view-transition { pointer-events: none; }
-::view-transition-old(root), ::view-transition-new(root) { animation-duration: .65s; animation-timing-function: cubic-bezier(.4, 0, .2, 1); }
+/* v29: the same front-loaded curve as the colour steps (80% at once, then a slow settle) */
+::view-transition-old(root), ::view-transition-new(root) { animation-duration: 1.3s; animation-timing-function: linear(0.000 0.0%, 0.337 1.9%, 0.563 3.8%, 0.700 5.8%, 0.770 7.7%, 0.796 9.6%, 0.800 11.5%, 0.860 19.2%, 0.918 30.8%, 0.961 46.2%, 0.986 65.4%, 0.996 84.6%, 1.000 100.0%); }
 #main.crateview { scrollbar-width: none; } #main.crateview::-webkit-scrollbar { display: none; width: 0; }
 .sr-clear { margin-left: 6px; font-size: 13px; color: var(--text-3); }

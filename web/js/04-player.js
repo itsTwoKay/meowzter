@@ -205,7 +205,7 @@ const P = {
     clearTimeout(this.settleT);
     this.settleT = setTimeout(() => {
       const t = this.current(), a = t && S.albumById.get(t.album_id);
-      Drawers.renderQueue(); Viz.setTrack(t, a);
+      Q.render({ ifChanged: true }); Viz.setTrack(t, a);
       Tint.apply(); Fsl.track(t, a);
       Stream.ahead(); if (t?.live && !t.lazy || t?.url) Stream.started(t);
       Buddies.soon();
@@ -224,7 +224,7 @@ const P = {
     Stage.syncPlaying(); syncTiles(); if ($('#songsBody')) drawSongRows(true); Buddies.soon();
     const cid = t?.id; for (const el of $$('#main .art-row[data-tid], #main .art-row[data-w]')) el.classList.toggle('now', (el.dataset.tid || el.dataset.w) === cid);
     Ring.sync();
-    Q.render();
+    Q.render({ ifChanged: true });
   },
 };
 /* Evening out loudness: every album (or every song) played at the same loudness — ReplayGain tags
