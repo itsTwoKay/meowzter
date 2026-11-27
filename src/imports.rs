@@ -1002,6 +1002,8 @@ pub fn cached(key: &str, f: impl FnOnce() -> Result<Value>) -> Result<Value> {
         }
     }
     let v = f()?;
+    // (v30) "found nothing" isn't remembered: the next try asks again
+    if v.get("tracks").is_some_and(|t| t.as_array().is_some_and(|a| a.is_empty())) { return Ok(v); }
     c.lock().insert(key.to_string(), (now(), v.clone()));
     Ok(v)
 }
@@ -1226,6 +1228,67 @@ async fn release_tracks(axum::extract::Query(q): axum::extract::Query<RelQ>) -> 
         Err(e) => bad(StatusCode::INTERNAL_SERVER_ERROR, e),
     }
 }
+/// (v30) The ways an album's credit and name can be written: the whole credit and its first name
+/// ("Fifth House Ensemble, Eric Roth, Chris Opperman" → "Fifth House Ensemble"), the name and its
+/// plain version ("DAMN. COLLECTORS EDITION." → "DAMN.").
+fn credit_names(artist: &str) -> Vec<String> {
+    let mut v = vec![artist.trim().to_string()];
+    let first = artist.split(|c: char| c == ',' || c == ';' || c == '/' || c == '&').next().unwrap_or("").split(" feat").next().unwrap_or("").split(" ft.").next().unwrap_or("").trim().to_string();
+    if !first.is_empty() && !v.contains(&first) { v.push(first); }
+    v
+}
+fn album_names(album: &str) -> Vec<String> {
+    let mut v = vec![album.trim().to_string()];
+    let ed = |s: &str| { let l = s.to_lowercase(); ["deluxe", "edition", "remaster", "anniversary", "expanded", "bonus", "version", "collector", "special", "japan", "reissue"].iter().any(|w| l.contains(w)) };
+    let mut b = album.to_string();
+    // "(Deluxe Edition)", "[Japan]" … and " - 2011 Remaster"
+    loop {
+        let t = b.trim_end().to_string();
+        let cut = if t.ends_with(')') || t.ends_with(']') { t.rfind(|c| c == '(' || c == '[').filter(|&i| ed(&t[i..])) } else { None }
+            .or_else(|| t.rfind(" - ").filter(|&i| ed(&t[i..])));
+        match cut { Some(i) => b = t[..i].to_string(), None => break }
+    }
+    let b = b.trim().to_string();
+    if !b.is_empty() && !v.contains(&b) { v.push(b); }
+    v
+}
+fn deezer_album_id(artist: &str, album: &str) -> Option<u64> {
+    let norm = |s: &str| s.to_lowercase().chars().filter(|c| c.is_alphanumeric()).collect::<String>();
+    for al in album_names(album) {
+        for ar in credit_names(artist) {
+            let query = super::pct(&format!("artist:\"{}\" album:\"{}\"", ar.replace('"', ""), al.replace('"', "")));
+            let Ok(v) = get_json(&format!("https://api.deezer.com/search/album?limit=10&q={query}")) else { continue };
+            let list = v["data"].as_array().cloned().unwrap_or_default();
+            let title_ok = |x: &Value| { let t = x["title"].as_str().unwrap_or_default(); same(t, &al) || album_names(t).iter().any(|n| same(n, &al)) };
+            let hit = list.iter().find(|x| title_ok(x) && norm(&artist).contains(&norm(x["artist"]["name"].as_str().unwrap_or("-"))))
+                .or_else(|| list.iter().find(|x| title_ok(x)));
+            if let Some(h) = hit.and_then(|h| h["id"].as_u64()) { return Some(h); }
+        }
+    }
+    None
+}
+/// An album's songs from MusicBrainz or iTunes, in the same shape as Deezer's.
+fn other_tracklist(artist: &str, album: &str) -> Result<Value> {
+    for src in ["musicbrainz", "itunes"] {
+        for al in album_names(album) {
+            for ar in credit_names(artist) {
+                let Ok(hits) = super::lookup::search(src, &ar, &al) else { continue };
+                let mut hits: Vec<_> = hits.into_iter().filter(|h| same(&h.title, &al) || album_names(&h.title).iter().any(|n| same(n, &al))).collect();
+                // the fullest edition, so the songs it's missing really are missing
+                hits.sort_by_key(|h| std::cmp::Reverse(h.track_count.unwrap_or(0)));
+                if let Some(h) = hits.first() {
+                    if let Ok(r) = super::lookup::release(src, &h.id) {
+                        if !r.tracks.is_empty() {
+                            let tracks: Vec<Value> = r.tracks.iter().map(|t| json!({ "no": t.no, "disc": t.disc.max(1), "title": t.title, "ms": t.length_ms.unwrap_or(0), "artist": t.artist })).collect();
+                            return Ok(json!({ "title": r.hit.title, "artist": r.hit.artist, "year": r.hit.date.get(..4).unwrap_or(""), "cover": r.hit.cover_thumb, "tracks": tracks, "source": src }));
+                        }
+                    }
+                }
+            }
+        }
+    }
+    Ok(json!({ "tracks": [] }))
+}
 fn release_lookup(q: RelQ) -> Result<Value> {
     {
         cached(&format!("rel:{}:{}:{}:{}", q.id.unwrap_or(0), q.yt, q.artist.to_lowercase(), q.album.to_lowercase()), || {
@@ -1234,16 +1297,11 @@ fn release_lookup(q: RelQ) -> Result<Value> {
             }
             let id = match q.id {
                 Some(id) => id,
-                None => {
-                    let query = super::pct(&format!("artist:\"{}\" album:\"{}\"", q.artist.replace('"', ""), q.album.replace('"', "")));
-                    let v = get_json(&format!("https://api.deezer.com/search/album?limit=10&q={query}"))?;
-                    let list = v["data"].as_array().cloned().unwrap_or_default();
-                    let hit = list.iter().find(|x| same(x["title"].as_str().unwrap_or_default(), &q.album) && same(x["artist"]["name"].as_str().unwrap_or_default(), &q.artist)).or_else(|| list.iter().find(|x| same(x["title"].as_str().unwrap_or_default(), &q.album)));
-                    match hit {
-                        Some(h) => h["id"].as_u64().unwrap_or(0),
-                        None => return Ok(json!({ "tracks": [] })),
-                    }
-                }
+                None => match deezer_album_id(&q.artist, &q.album) {
+                    Some(id) => id,
+                    // (v30) not on Deezer under that name: MusicBrainz, then iTunes
+                    None => return other_tracklist(&q.artist, &q.album),
+                },
             };
             let a = get_json(&format!("https://api.deezer.com/album/{id}"))?;
             let mut tracks = vec![];
@@ -1428,5 +1486,20 @@ mod tests {
         assert_eq!(query_param("https://music.youtube.com/playlist?list=PLx_1&si=a", "list").as_deref(), Some("PLx_1"));
         assert_eq!(meta("<meta content=\"Hi &amp; bye\" property=\"og:title\">", "og:title").as_deref(), Some("Hi & bye"));
         assert_eq!(ids_after("\"songId\":\"12\" \"songId\":\"7\" \"songId\":\"12\"", "\"songId\":\""), vec!["12", "7"]);
+    }
+}
+
+#[cfg(test)]
+mod names_tests {
+    use super::{album_names, credit_names};
+    #[test]
+    fn variants() {
+        assert_eq!(credit_names("Fifth House Ensemble, Eric Roth, Chris Opperman"), vec!["Fifth House Ensemble, Eric Roth, Chris Opperman", "Fifth House Ensemble"]);
+        assert_eq!(credit_names("Adele"), vec!["Adele"]);
+        assert_eq!(album_names("Rumours (Deluxe Edition)"), vec!["Rumours (Deluxe Edition)", "Rumours"]);
+        assert_eq!(album_names("30 [Japan]"), vec!["30 [Japan]", "30"]);
+        assert_eq!(album_names("Abbey Road - 2019 Remaster"), vec!["Abbey Road - 2019 Remaster", "Abbey Road"]);
+        assert_eq!(album_names("Hasta la Raíz"), vec!["Hasta la Raíz"]);
+        assert_eq!(album_names("Songs (Live) [Deluxe]"), vec!["Songs (Live) [Deluxe]", "Songs (Live)"]);
     }
 }

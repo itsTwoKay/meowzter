@@ -340,9 +340,7 @@ const Fill = {
   async album(a, list) {
     if (!a || a.remote || this.busy.has(a.id)) return;
     if (!list) {
-      let d = Missing.data.get(a.id);
-      if (!d) { d = await api(`/api/release/tracks?artist=${encodeURIComponent(a.artist)}&album=${encodeURIComponent(a.title)}`).catch(() => ({ tracks: [] })); Missing.data.set(a.id, d); }
-      list = d.tracks || [];
+      list = (await Missing.list(a)).tracks || [];
     }
     const miss = this.missing(a, list), dir = this.folder(a);
     // tagged the way the album's own songs are, so they group with them (album artist only if they have one)
@@ -380,13 +378,14 @@ const Repair = {
     LS.set('tagOk', [...new Set([...LS.get('tagOk', []), this.okKey(a)])]);
     if (Stage.open && Stage.album === a) { $$('.tl-row.missing', Stage.info).forEach((r) => r.remove()); $$('[data-act="fixdup"], [data-act="findmiss"], [data-act="tagok"]', Stage.info).forEach((b) => b.remove()); }
   },
-  key(t) { return `${t.disc || 1}|${norm(slWords(t.title || ''))}`; },
-  /** Groups of tracks that are the same song on the same disc. */
+  key(t) { return `${t.disc || 1}|${recWords(t.title || '').join(' ')}`; },
+  /** Groups of tracks that are the same recording on the same disc. (v30) A different version (salsa,
+      remix, live, acoustic…) isn't a copy, nor is a song of a clearly different length. */
   dupes(a) {
     if (!a || a.remote) return [];
     const by = new Map();
-    for (const id of a.tracks) { const t = S.tracks[id]; if (!t) continue; const k = this.key(t); by.set(k, [...(by.get(k) || []), t]); }
-    return [...by.values()].filter((g) => g.length > 1);
+    for (const id of a.tracks) { const t = S.tracks[id]; if (!t) continue; const k = this.key(t); if (k.endsWith('|')) continue; by.set(k, [...(by.get(k) || []), t]); }
+    return [...by.values()].flatMap(splitByLength);
   },
   /** The better copy: lossless, then the higher bitrate, then the bigger file. */
   score(t) { const ll = /flac|alac|wav|aiff|ape|wv/i.test(t.format || '') ? 1 : 0; return ll * 1e7 + (t.bit_depth || 0) * 1e5 + (t.bitrate || 0) * 10 + (t.size || 0) / 1e7; },
@@ -435,12 +434,12 @@ const Repair = {
   },
   async missing(a) {
     const w = Dlg.open(`${Dlg.head('Missing songs')}<div class="fx">${Skel.list(6)}</div>`, { label: 'Missing songs', width: 520 });
-    let d = Missing.data.get(a.id);
-    if (!d) { d = await api(`/api/release/tracks?artist=${encodeURIComponent(a.artist)}&album=${encodeURIComponent(a.title)}`).catch(() => ({ tracks: [] })); Missing.data.set(a.id, d); }
-    const have = new Set(a.tracks.map((id) => S.tracks[id]).filter(Boolean).map((t) => norm(slWords(t.title))));
-    const miss = (d.tracks || []).filter((t) => !have.has(norm(slWords(t.title))));
+    const d = await Missing.list(a);
+    const miss = d.tracks?.length ? Fill.missing(a, d.tracks) : [];
     const box = $('.fx', w); if (!box) return;
-    if (!d.tracks?.length) { box.innerHTML = `<p class="muted">Couldn’t find this album’s tracklist online.</p><div class="ask-btns"><button class="bubble pink" data-mx="slsk">Find the album on Soulseek</button></div>`; }
+    // (v30) no tracklist online: the gaps in your own numbering, and the album on Soulseek
+    const gaps = d.tracks?.length ? [] : compareTracks(a, null).filter((r) => r.st === 'miss').map((r) => r.rel.no);
+    if (!d.tracks?.length) { box.innerHTML = `<p class="muted">${gaps.length ? `Song${gaps.length === 1 ? '' : 's'} ${gaps.slice(0, 30).join(', ')}${gaps.length > 30 ? '…' : ''} ${gaps.length === 1 ? 'isn’t' : 'aren’t'} here. The tracklist isn’t on MusicBrainz, iTunes or Deezer.` : 'The tracklist isn’t on MusicBrainz, iTunes or Deezer.'}</p><div class="ask-btns"><button class="bubble pink" data-mx="slsk">Find the album on Soulseek</button></div>`; }
     else if (!miss.length) { box.innerHTML = `<p class="muted">Nothing’s missing — all ${d.tracks.length} songs are here.</p>`; }
     else box.innerHTML = `<div class="art-list fx-miss">${miss.map((t, i) => `<div class="art-row remote" data-mi="${i}"><span class="n">${t.no || ''}</span><span class="thumb"></span><span class="tt2"><b>${esc(t.title)}</b><small>${esc(t.artist || a.artist)}</small></span><span class="al"></span><span class="where"></span><span class="d">${t.ms ? fmt(t.ms / 1000) : ''}</span></div>`).join('')}</div>
       <div class="ask-btns"><button class="bubble" data-mx="play">${icon('play')} Play them</button><button class="bubble" data-mx="slsk">Find the album on Soulseek</button><button class="bubble pink" data-mx="get">${icon('dl')} Download ${miss.length === 1 ? 'it' : `all ${miss.length}`}</button></div>`;

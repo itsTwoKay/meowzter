@@ -168,6 +168,64 @@ function songWords(title) {
   const t = String(title || '').toLowerCase().replace(/\s*[([](?:[^)\]]*(?:remaster|version|mix|edit|mono|stereo|live|demo|bonus|deluxe|explicit|clean)[^)\]]*)[)\]]/g, '').replace(/\s+-\s+(?:\d{4}\s+)?remaster.*$/i, '');
   return norm(t).split(' ').filter((w) => w && !SONG_STOP.has(w));
 }
+/** (v30) The words that make one recording different from another: notes that only say where a copy
+    came from (remastered, explicit, bonus, deluxe, mono…) go, but versions stay — "Me Gusta" and "Me
+    Gusta (Version Salsa)" are two songs, as are a remix, a live take, an acoustic or extended one. */
+const SAME_REC = /^(?:\d{4}\s+)?(?:digital(?:ly)?\s+)?remaster(?:ed)?(?:\s+\d{4})?(?:\s+version)?$|^explicit$|^clean$|^mono$|^stereo$|^bonus(?:\s+track)?$|^deluxe(?:\s+edition)?$|^album\s+version$|^original(?:\s+version)?$|^(?:feat|ft|with)\b.*$/;
+function recWords(title) {
+  let t = String(title || '').toLowerCase();
+  t = t.replace(/\s*[([]([^)\]]*)[)\]]/g, (m, inner) => (SAME_REC.test(norm(inner).replace(/\.$/, '')) ? ' ' : ` ${inner} `));
+  t = t.replace(/\s+[-–—]\s+(.*)$/, (m, tail) => (SAME_REC.test(norm(tail)) ? '' : ` ${tail}`));
+  return norm(t).split(' ').filter((w) => w && !SONG_STOP.has(w));
+}
+/** Same title, but the same recording only if the lengths are within four seconds of each other. */
+function splitByLength(g) {
+  if (g.length < 2) return [];
+  g = g.slice().sort((a, b) => (a.duration || 0) - (b.duration || 0));
+  const out = []; let cur = [g[0]];
+  for (const t of g.slice(1)) { const p = cur[cur.length - 1]; if (!t.duration || !p.duration || Math.abs(t.duration - p.duration) <= 4) cur.push(t); else { if (cur.length > 1) out.push(cur); cur = [t]; } }
+  if (cur.length > 1) out.push(cur);
+  return out;
+}
+/** (v30) An album's songs set against its tracklist: one row per song on the release, in its order, with
+    yours beside it — and what's wrong: missing, there twice, in the wrong place, not on the release.
+    Without a tracklist, your own numbering shows the gaps and the doubles. */
+function compareTracks(a, rel) {
+  const mine = a.tracks.map((id) => S.tracks[id]).filter(Boolean).sort((x, y) => (x.disc || 1) - (y.disc || 1) || (x.track || 0) - (y.track || 0));
+  const rows = [];
+  if (rel?.length) {
+    const free = new Set(mine), rk = (t) => recWords(t.title).join(' ');
+    for (const r of rel) {
+      const k = rk(r);
+      let hit = [...free].find((x) => rk(x) === k) || [...free].find((x) => sameSong(x.title, r.title) && !/\(|\[|-\s/.test(x.title.replace(r.title, '')))
+        || [...free].find((x) => r.no && x.track === r.no && (x.disc || 1) === (r.disc || 1) && r.ms && Math.abs((x.duration || 0) - r.ms / 1000) < 3);
+      const row = { rel: r, mine: [] };
+      if (hit) {
+        free.delete(hit); row.mine.push(hit);
+        // more copies of the same recording
+        for (const x of [...free]) if (rk(x) === rk(hit) && (!x.duration || !hit.duration || Math.abs(x.duration - hit.duration) <= 4)) { free.delete(x); row.mine.push(x); }
+      }
+      row.st = !hit ? 'miss' : row.mine.length > 1 ? 'twice' : (hit.track && r.no && (hit.track !== r.no || (hit.disc || 1) !== (r.disc || 1))) ? 'order' : 'ok';
+      rows.push(row);
+    }
+    for (const x of free) rows.push({ rel: null, mine: [x], st: 'extra' });
+    return rows;
+  }
+  // no tracklist: by your numbers
+  const byNo = new Map();
+  for (const t of mine) { const k = `${t.disc || 1}-${t.track || 0}`; byNo.set(k, [...(byNo.get(k) || []), t]); }
+  const discs = [...new Set(mine.map((t) => t.disc || 1))];
+  for (const d of discs) {
+    const nos = mine.filter((t) => (t.disc || 1) === d).map((t) => t.track || 0);
+    const top = Math.max(0, ...nos, ...mine.filter((t) => (t.disc || 1) === d).map((t) => t.track_total || 0));
+    for (let n = 1; n <= top; n++) {
+      const g = byNo.get(`${d}-${n}`) || [];
+      rows.push({ rel: { no: n, disc: d, title: '' }, mine: g, st: !g.length ? 'miss' : g.length > 1 ? 'twice' : 'ok' });
+    }
+    for (const t of byNo.get(`${d}-0`) || []) rows.push({ rel: null, mine: [t], st: 'order' });
+  }
+  return rows;
+}
 function sameSong(a, b) {
   const x = songWords(a), y = songWords(b); if (!x.length || !y.length) return norm(a) === norm(b);
   if (x.join(' ') === y.join(' ')) return true;
@@ -487,10 +545,18 @@ const ArtistPage = {
 // =====================================================================
 const Missing = {
   data: new Map(),
+  /** (v30) An album's tracklist online (remembered once found; a miss is asked again next time), by its
+      album artist when it has one. */
+  async list(a) {
+    const have = this.data.get(a.id); if (have?.tracks?.length) return have;
+    const t0 = a.tracks.map((id) => S.tracks[id]).find(Boolean), who = t0?.album_artist || a.artist;
+    const d = await api(`/api/release/tracks?artist=${encodeURIComponent(who)}&album=${encodeURIComponent(a.title)}`).catch(() => ({ tracks: [] }));
+    if (d?.tracks?.length) this.data.set(a.id, d);
+    return d || { tracks: [] };
+  },
   async fill(a) {
     if (!a || a.remote || LS.get('showMissing', true) === false || Repair.ok(a)) return;
-    let d = this.data.get(a.id);
-    if (!d) { d = await api(`/api/release/tracks?artist=${encodeURIComponent(a.artist)}&album=${encodeURIComponent(a.title)}`).catch(() => ({ tracks: [] })); this.data.set(a.id, d); }
+    const d = await this.list(a);
     if (Stage.album !== a || !d.tracks?.length) return;
     const list = $('.tracklist', Stage.info); if (!list || list.querySelector('.tl-row.missing')) return;
     const have = a.tracks.map((id) => S.tracks[id]).filter(Boolean);

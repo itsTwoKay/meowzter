@@ -86,18 +86,14 @@ const Tidy = {
     const by = new Map();
     for (const t of Object.values(S.tracks)) {
       if (!t || t.lazy || t.live || !t.path) continue;
-      const k = norm(firstArtist(t.artist || '')) + '|' + songWords(t.title || '').join(' ');
+      const k = norm(firstArtist(t.artist || '')) + '|' + recWords(t.title || '').join(' ');
       if (k.endsWith('|')) continue;
       by.set(k, [...(by.get(k) || []), t]);
     }
     const out = [];
     for (const g of by.values()) {
       if (g.length < 2) continue;
-      // the same recording: lengths within four seconds of each other
-      g.sort((a, b) => (a.duration || 0) - (b.duration || 0));
-      let cur = [g[0]];
-      for (const t of g.slice(1)) { if (Math.abs((t.duration || 0) - (cur[cur.length - 1].duration || 0)) <= 4) cur.push(t); else { if (cur.length > 1) out.push(cur); cur = [t]; } }
-      if (cur.length > 1) out.push(cur);
+      out.push(...splitByLength(g));
     }
     return out;
   },
@@ -149,9 +145,11 @@ const Tidy = {
           <h2>${esc(a.title)}</h2>
           <p class="muted">${artistLinks(a.artist)}${a.year ? ' · ' + a.year : ''} · ${a.tracks.length} song${a.tracks.length === 1 ? '' : 's'}${a.format ? ' · ' + esc(a.format) : ''}</p>
           <div class="tw-issues">${iss.length ? iss.map((x) => `<div class="tw-issue"><span>${esc(x.t)}</span><button class="bubble" data-twfix="${x.k}">${esc(x.b)}</button></div>`).join('') : '<p class="muted">Nothing left to fix on this one.</p>'}</div>
-          <div class="tw-actions"><button class="bubble" data-tw="tags">${icon('tag')} Edit tags</button><button class="bubble" data-tw="open">Open</button><button class="bubble pink" data-tw="ok">${icon('check')} Looks right</button></div>
+          <div class="tw-actions"><button class="bubble" data-tw="tags">${icon('tag')} Edit tags</button><button class="bubble" data-tw="autotag">Auto-tag</button><button class="bubble" data-tw="open">Open</button><button class="bubble pink" data-tw="ok">${icon('check')} Looks right</button></div>
         </div>
-      </div></div>`;
+      </div>
+      <div class="tw-cmp" id="twCmp"><div class="tw-chead"><span>#</span><span>On the release</span><span></span><span>#</span><span>Yours</span><span></span><span></span></div>${Skel.rows(Math.min(8, a.tracks.length + 1))}</div></div>`;
+    this.compare(a);
     main.onclick = (e) => {
       const b = e.target.closest('[data-tw]'), f = e.target.closest('[data-twfix]');
       if (b) {
@@ -160,6 +158,7 @@ const Tidy = {
         if (k === 'next') return this.go(1);
         if (k === 'done') { this.walk = null; return renderMain(true); }
         if (k === 'tags') return TagStudio.open(a.id);
+        if (k === 'autotag') return AutoTagger.launch(a.tracks);
         if (k === 'open') return Stage.show(a);
         if (k === 'ok') { Repair.resolved(a); w.ids.splice(w.i, 1); return this.renderWalk(main, 1); }
       }
@@ -173,6 +172,23 @@ const Tidy = {
         if (k === 'art') return ArtFinder.launch(a.tracks);
       }
     };
+  },
+  /** (v30) Your songs beside the release's, like the Auto-Tagger: what's missing, there twice, in the
+      wrong place or not on the release at all. */
+  async compare(a) {
+    const d = await Missing.list(a);
+    const box = $('#twCmp'); if (!box || this.walk?.ids[this.walk.i] !== a.id) return;
+    const rows = compareTracks(a, d.tracks), rel = !!d.tracks?.length;
+    const n = (k) => rows.filter((r) => r.st === k).length;
+    const LAB = { miss: 'Missing', twice: 'Twice', order: rel ? 'Out of place' : 'No number', extra: 'Not on the release', ok: '' };
+    const sum = [['miss', 'missing'], ['twice', 'there twice'], ['order', rel ? 'out of place' : 'without a number'], ['extra', 'not on the release']].filter(([k]) => n(k)).map(([k, w]) => `<span class="tw-s ${k}">${n(k)} ${w}</span>`).join('');
+    const cell = (t) => t ? `<span class="n">${t.disc > 1 ? t.disc + '-' : ''}${t.track || ''}</span><span class="tt" title="${esc(baseName(t.path || ''))}">${esc(t.title)}</span><span class="d">${fmt(t.duration)}</span>` : '<span></span><span></span><span></span>';
+    box.innerHTML = `<p class="tw-sum">${rel ? `Compared with ${esc(d.title || a.title)}${d.year ? ` (${esc(String(d.year))})` : ''}, ${d.tracks.length} songs` : 'No tracklist online: by your song numbers'}${sum ? ' · ' + sum : ' · everything lines up'}</p>
+      <div class="tw-chead"><span>#</span><span>On the release</span><span></span><span>#</span><span>Yours</span><span></span><span></span></div>
+      ${rows.map((r) => (r.mine.length ? r.mine : [null]).map((t, j) => `<div class="tw-cr ${r.st}${j ? ' more' : ''}">
+        <span class="n">${r.rel && !j ? `${(r.rel.disc || 1) > 1 ? r.rel.disc + '-' : ''}${r.rel.no || ''}` : ''}</span><span class="tt">${r.rel && !j ? esc(r.rel.title || '') : ''}</span><span class="d">${r.rel?.ms && !j ? fmt(r.rel.ms / 1000) : ''}</span>
+        ${cell(t)}<span class="st">${LAB[r.st]}</span></div>`).join('')).join('')}`;
+    box.classList.add('fade-in');
   },
   render(main) {
     // a library reload (after a fix) redraws the album you're on with what's still left on it
