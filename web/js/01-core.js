@@ -2410,3 +2410,57 @@ async function pollScan() {
   }
 }
 
+
+/* (v30) Middle-click scrolling, as in a browser: middle-click (or hold it) on a page and move the mouse
+   up or down — the further from the mark, the faster it scrolls. A quick click leaves it on until the
+   next click, Esc or a turn of the wheel; holding it ends it on letting go. Rows don't snap while it's
+   on (they settle on the nearest row after). */
+const AutoScroll = {
+  on: false,
+  start(e, el) {
+    this.end();
+    Object.assign(this, { on: true, el, x: e.clientX, y: e.clientY, cy: e.clientY, t0: performance.now(), held: true, last: performance.now() });
+    el.classList.add('autoscroll');
+    this.mark = h('div', { class: 'autoscroll-mark', style: `left:${e.clientX}px;top:${e.clientY}px` });
+    document.body.append(this.mark); document.body.classList.add('autoscrolling');
+    const step = (t) => {
+      if (!this.on) return;
+      const dt = Math.min(50, t - this.last); this.last = t;
+      const d = this.cy - this.y, a = Math.max(0, Math.abs(d) - 12);
+      if (a) this.el.scrollTop += Math.sign(d) * Math.pow(a, 1.35) * 0.09 * (dt / 16);
+      this.mark.classList.toggle('up', d < -12); this.mark.classList.toggle('down', d > 12);
+      this.raf = requestAnimationFrame(step);
+    };
+    this.raf = requestAnimationFrame(step);
+  },
+  end() {
+    if (!this.on) return;
+    this.on = false; cancelAnimationFrame(this.raf);
+    this.mark?.remove(); document.body.classList.remove('autoscrolling');
+    const el = this.el; requestAnimationFrame(() => el.classList.remove('autoscroll'));
+  },
+};
+$('#main').addEventListener('mousedown', (e) => {
+  if (e.button !== 1 || S.view === 'crate' || e.target.closest('a, input, textarea, [contenteditable]')) return;
+  e.preventDefault();
+  if (AutoScroll.on) return AutoScroll.end();
+  AutoScroll.start(e, $('#main'));
+});
+addEventListener('mousemove', (e) => { if (AutoScroll.on) AutoScroll.cy = e.clientY; }, { passive: true });
+addEventListener('mouseup', (e) => {
+  if (!AutoScroll.on || !AutoScroll.held) return;
+  AutoScroll.held = false;
+  // held and moved: let go to stop; a quick click: it stays on
+  if (performance.now() - AutoScroll.t0 > 300 || Math.abs(e.clientY - AutoScroll.y) > 12) AutoScroll.end();
+});
+addEventListener('mousedown', (e) => {
+  if (!AutoScroll.on || AutoScroll.held || e.button === 1) return;
+  e.preventDefault(); e.stopPropagation(); AutoScroll.end();
+  // the click that stops it does nothing else
+  const eat = (x) => { x.preventDefault(); x.stopPropagation(); };
+  addEventListener('click', eat, { capture: true, once: true }); addEventListener('contextmenu', eat, { capture: true, once: true });
+  setTimeout(() => { removeEventListener('click', eat, true); removeEventListener('contextmenu', eat, true); }, 600);
+}, true);
+addEventListener('wheel', () => AutoScroll.end(), { passive: true });
+addEventListener('keydown', (e) => { if (AutoScroll.on && e.key === 'Escape') { e.stopImmediatePropagation(); AutoScroll.end(); } }, true);
+addEventListener('blur', () => AutoScroll.end());

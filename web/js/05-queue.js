@@ -298,7 +298,10 @@ $('#qEdge').addEventListener('dragover', (e) => { if (DnD.active) e.preventDefau
 $('#qToggle').addEventListener('dragenter', peekQueue);
 // …and plain hovering at the far-left edge peeks it too; moving away tucks it back
 let hoverPeekT = 0;
-$('#qEdge').addEventListener('mouseenter', () => { clearTimeout(hoverPeekT); hoverPeekT = setTimeout(() => { if (!Q.open && !Q.peek && !DnD.active) { Q.peek = true; Q.hoverPeek = true; Q.sync(); } }, 220); });
+// (v30) no strip and no hover: the left edge only opens the queue for something being dragged to it
+// (and a drag that ended outside the window doesn't leave the app thinking it's still dragging)
+addEventListener('mousemove', (e) => { if (DnD.active && e.buttons === 0) DnD.end(); }, { passive: true });
+addEventListener('drop', () => setTimeout(() => { if (DnD.active) DnD.end(); }, 0));
 $('#qEdge').addEventListener('mouseleave', () => clearTimeout(hoverPeekT));
 // once you move away from the peeking panel, it tucks itself away again
 addEventListener('pointermove', (e) => {
@@ -354,7 +357,32 @@ const MiniViz = {
     if (playing || alive) this.start();
   },
 };
-['play', 'playing'].forEach((ev) => P.els?.forEach?.((el) => el.addEventListener(ev, () => MiniViz.start())));
+/* (v30) The bars beside the playing song (tracklist, songs list, queue, covers) move with the music
+   itself — four bands of the sound, bass to treble — instead of a fixed loop (which Windows' "animation
+   effects" setting froze). Only the few bars on screen are touched, about 30 times a second. */
+const NowBars = {
+  els: document.getElementsByClassName('wave'), lv: [0.3, 0.3, 0.3, 0.3], raf: 0, last: 0, data: null,
+  BANDS: [[1, 5], [5, 18], [18, 60], [60, 200]],
+  start() { if (!this.raf) this.raf = requestAnimationFrame((t) => this.tick(t)); },
+  tick(t) {
+    this.raf = 0;
+    const playing = !P.audio.paused, an = P.analyser;
+    if (t - this.last >= 32) {
+      this.last = t;
+      if (an && playing) { if (!this.data || this.data.length !== an.frequencyBinCount) this.data = new Uint8Array(an.frequencyBinCount); an.getByteFrequencyData(this.data); }
+      for (let b = 0; b < 4; b++) {
+        let v = 0.18;
+        if (playing && an) { const [x, y] = this.BANDS[b]; let m = 0; for (let k = x; k < y; k++) m = Math.max(m, this.data[k]); v = Math.max(0.15, Math.min(1, Math.pow(m / 255, 1.6) * (1 + b * 0.25))); }
+        else if (playing) v = 0.35 + 0.45 * Math.abs(Math.sin(t / (260 + b * 70) + b)); // no audio graph: a stand-in
+        this.lv[b] += (v - this.lv[b]) * (v > this.lv[b] ? 0.6 : 0.22);
+      }
+      for (const w of this.els) { const k = w.children; if (k.length !== 4 || !w.offsetParent) continue; for (let b = 0; b < 4; b++) k[b].style.transform = `scaleY(${this.lv[b].toFixed(3)})`; }
+    }
+    if (playing || this.lv.some((x) => x > 0.2)) this.start();
+  },
+};
+['play', 'playing'].forEach((ev) => P.els?.forEach?.((el) => el.addEventListener(ev, () => { MiniViz.start(); NowBars.start(); })));
+setInterval(() => { if (!P.audio.paused) NowBars.start(); }, 1000);
 setInterval(() => { if (!P.audio.paused) MiniViz.start(); }, 1000);
 MiniViz.start();
 

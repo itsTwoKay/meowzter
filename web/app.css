@@ -2528,7 +2528,10 @@ html[data-theme="dark"] { --stream: #1ed760; }
 .sr-h .linkish, .ar-more { text-decoration: none; }
 /* ---- v20: lyrics view ---- */
 .fsl-head { transition: opacity .6s cubic-bezier(.16, 1, .3, 1), transform .6s cubic-bezier(.16, 1, .3, 1); }
-.fsl.idle .fsl-head { opacity: 0; transform: translateY(-12px); pointer-events: none; }
+/* (v30) when the controls tuck away, the song (cover, title, artist) stays at the top left */
+.fsl.idle .fsl-head { pointer-events: none; }
+.fsl-head .icon-btn { transition: opacity .6s cubic-bezier(.16, 1, .3, 1), transform .6s cubic-bezier(.16, 1, .3, 1); }
+.fsl.idle .fsl-head .icon-btn { opacity: 0; transform: translateY(-12px); }
 .fsl.idle, .fsl.idle * { cursor: none !important; }
 .fsl .ly-src, .fsl .ly-embed { transition: opacity .6s cubic-bezier(.16, 1, .3, 1); }
 .fsl.idle .ly-src, .fsl.idle .ly-embed { opacity: 0; }
@@ -3149,3 +3152,34 @@ body.link-over::after { content: 'Drop the link to open it'; position: fixed; in
 .tw-cr.twice, .tw-cr.extra { background: color-mix(in srgb, #ff8a65 8%, transparent); } .tw-cr.twice .st, .tw-cr.extra .st { color: #ff8a65; }
 .tw-cr.order { background: color-mix(in srgb, #7fb4ff 7%, transparent); } .tw-cr.order .st { color: #7fb4ff; }
 .tw-cr.more { border-top-style: dashed; }
+/* ---- v30: album view's player bar is the full-screen lyrics one: the album's backdrop runs on under it
+   and the bar is a soft dark wash over it, in the same light text (bar at the bottom of the window) */
+body.stage-open .dock { background: linear-gradient(to top, rgba(0,0,0,.55), rgba(0,0,0,.18)) !important; border-color: transparent !important;
+  --text: #f5f5f7; --text-2: rgba(255,255,255,.72); --text-3: rgba(255,255,255,.5); --line: rgba(255,255,255,.14); --fill: rgba(255,255,255,.12); --fill-2: rgba(255,255,255,.2); color: var(--text); }
+body.stage-open .dock .play-orb { background: #fff; color: #0b0b0d; }
+/* the songs stop clear of the bar, fading out at the bottom edge rather than being cut off by it */
+.stage .stage-info { bottom: calc(var(--dock-b, 0px) + 22px) !important; }
+.stage .tracklist { -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 36px), transparent); mask-image: linear-gradient(to bottom, #000 calc(100% - 36px), transparent); padding-bottom: 40px; }
+/* v30: "Sync lyrics" sits above the player bar in full-screen lyrics (the words run on under the bar) */
+body.fsl-open .fsl-body .ly-resync { bottom: calc(var(--dock-b, 0px) + 26px); z-index: 860; }
+/* v30: the picture on the right of the profile; name, status and the rest keep the whole left side */
+.pf-head { flex-direction: row-reverse; justify-content: space-between; padding: 0 24px 0 8px; }
+.pf-head .pf-id { flex: 1; }
+/* v30: the playing bars follow the sound (set from the player), not a looped animation */
+.wave i { animation: none !important; transform: scaleY(.2); will-change: transform; }
+/* v30: the queue's left-edge strip is gone; the edge is an invisible drop zone while songs are dragged */
+.q-edge, .q-edge::before, .q-edge span { background: none !important; opacity: 0 !important; }
+.q-edge span { display: none !important; }
+body:not(.dragging-tracks) .q-edge { pointer-events: none; }
+body.dragging-tracks:not(.q-docked):not(.q-peek) .q-edge { display: flex; width: 40px; }
+/* v30: middle-click scrolling */
+.main.autoscroll { scroll-snap-type: none !important; scroll-behavior: auto !important; }
+body.autoscrolling, body.autoscrolling * { cursor: ns-resize !important; user-select: none; }
+.autoscroll-mark { position: fixed; z-index: 2000; width: 30px; height: 30px; margin: -15px 0 0 -15px; border: 1.5px solid rgba(255,255,255,.85); background: rgba(0,0,0,.45); border-radius: 50%; pointer-events: none; box-shadow: 0 2px 8px rgba(0,0,0,.35); }
+.autoscroll-mark::before, .autoscroll-mark::after { content: ''; position: absolute; left: 50%; margin-left: -4px; border: 4px solid transparent; }
+.autoscroll-mark::before { top: 3px; border-bottom: 5px solid #fff; border-top: 0; }
+.autoscroll-mark::after { bottom: 3px; border-top: 5px solid #fff; border-bottom: 0; }
+.autoscroll-mark::after, .autoscroll-mark::before { opacity: .85; }
+.autoscroll-mark.up::after, .autoscroll-mark.down::before { opacity: .3; }
+.autoscroll-mark::before, .autoscroll-mark::after { border-radius: 0; }
+.autoscroll-mark { border-radius: 50%; }

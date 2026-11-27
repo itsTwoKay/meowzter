@@ -603,6 +603,9 @@ const TagPage = {
 const TagTab = {
   on: false,
   show() {
+    // (v30) from an open album (Edit tags) or the lyrics: they're put away, so you land on the Tags tab
+    if (Stage.open) Stage.hide();
+    if (Fsl.open) Fsl.toggle(false);
     if (this.on) return;
     if (!POP && !SlskTab.on) Tabs.save();
     SlskTab.hide();
