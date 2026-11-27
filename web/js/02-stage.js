@@ -195,8 +195,10 @@ const Stage = {
     const c = knownColor(a) || { c: '#e9ecf3', t: '#1d1d1f' };
     return { id: a.id, title: a.title, artist: a.artist, color: c.c, textColor: c.t, bg: a.has_art ? '' : fallbackArt(a), tracks: a.remote ? (a.sp?.tracks || []).map((t) => t.title || '') : (a.tracks || []).map((id) => S.tracks[id]?.title || '') };
   },
+  clearOut() { for (const x of this.outAnims || []) x.cancel(); this.outAnims = null; },
   async show(a, fromEl, fromRect) {
     if (!a) return;
+    this.clearOut(); // (reopened while it was still fading out)
     // the same album clicked again and again: one opening, not a pile of them
     const now = performance.now();
     if (this.album === a && now - (this.shownAt || 0) < 450) return;
@@ -271,12 +273,18 @@ const Stage = {
     // button of the album that's fading out
     const ae = document.activeElement;
     if (ae && this.el.contains(ae)) { const back = this.fromEl?.isConnected ? this.fromEl : $('#main'); back.focus?.({ preventScroll: true }); if (document.activeElement === ae) ae.blur(); }
+    // (v30) the album fades out as one piece — text, buttons, songs, backdrop and cover together, the
+    // same curve for all (each part fading on its own timing left words floating over the grid)
+    const parts = [...this.el.children].filter((el) => FLAT || el.id !== 'caseCanvas');
+    this.outAnims = parts.map((el) => el.animate([{ opacity: getComputedStyle(el).opacity }, { opacity: 0 }], { duration: 220, easing: 'cubic-bezier(.16, 1, .3, 1)', fill: 'forwards' }));
     this.el.classList.remove('on'); document.body.classList.remove('stage-open');
     $('#lyricsBtn').setAttribute('aria-pressed', false);
     Tint.later(0); // back to the playing album's colours, starting now
     if (this.gl) await this.gl.hide(FLAT ? null : this.homeRect());
+    await Promise.all((this.outAnims || []).map((x) => x.finished.catch(() => {})));
     if (this.open) return;
     this.el.hidden = true;
+    this.clearOut();
     this.release(true);
   },
   toggleLid() { this.gl?.toggleLid(); },

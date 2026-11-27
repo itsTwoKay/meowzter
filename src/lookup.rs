@@ -87,6 +87,20 @@ pub fn fetch_bytes(url: &str) -> Result<(Vec<u8>, String)> {
     Ok((data, mime))
 }
 
+/// (v30) A picture's width and height from the start of its file (no need to fetch a 10 MB original
+/// just to say how big it is): reads up to 512 KB, enough for the header of any JPEG, PNG, WebP or GIF.
+pub fn image_size(url: &str) -> Result<(u32, u32)> {
+    if !url.starts_with("https://") && !url.starts_with("http://") {
+        return Err(anyhow!("bad url"));
+    }
+    let mut resp = agent().get(url).header("User-Agent", UA).header("Range", "bytes=0-524287").call().map_err(|e| anyhow!("{url}: {e}"))?;
+    let mut buf = Vec::with_capacity(64 * 1024);
+    use std::io::Read;
+    resp.body_mut().as_reader().take(512 * 1024).read_to_end(&mut buf)?;
+    let r = image::ImageReader::new(std::io::Cursor::new(&buf)).with_guessed_format()?;
+    Ok(r.into_dimensions()?)
+}
+
 fn st(v: &Value) -> String {
     v.as_str().unwrap_or("").to_string()
 }

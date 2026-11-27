@@ -3183,3 +3183,15 @@ body.autoscrolling, body.autoscrolling * { cursor: ns-resize !important; user-se
 .autoscroll-mark.up::after, .autoscroll-mark.down::before { opacity: .3; }
 .autoscroll-mark::before, .autoscroll-mark::after { border-radius: 0; }
 .autoscroll-mark { border-radius: 50%; }
+/* v30: Delete and replace */
+.rp-list { max-height: 52vh; overflow: auto; margin: 10px 0 14px; border: 1px solid var(--line); }
+.rp-row { display: grid; grid-template-columns: 150px 1fr auto; gap: 10px; align-items: center; padding: 9px 10px; border-top: 1px solid color-mix(in srgb, var(--text) 6%, transparent); cursor: default; font-size: 13px; outline: none; }
+.rp-row:first-child { border-top: 0; }
+.rp-row:hover, .rp-row:focus-visible { background: var(--hover); }
+.rp-row.on { background: var(--fill); }
+.rp-q { font-weight: 700; } .rp-q.t4 { color: #ffd166; } .rp-q.t3 { color: #7ee2a8; }
+.rp-n, .rp-u { color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rp-files { grid-column: 1 / -1; font-size: 12px; color: var(--text-3); display: flex; flex-direction: column; gap: 2px; padding: 6px 0 2px; }
+.rp-files div { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rp-files .bubble { align-self: flex-start; margin-top: 8px; }
+.dlg .rp { padding: 14px 22px 18px; overflow: auto; }

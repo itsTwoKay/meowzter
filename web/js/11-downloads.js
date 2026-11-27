@@ -288,7 +288,8 @@ const QuickGet = {
     await api('/api/rescan', { method: 'POST' }).catch(() => {});
     const t0 = Date.now();
     const names = (j.files || []).map((f) => baseName(String(f.filename).replace(/\\/g, '/')).toLowerCase());
-    const find = () => Object.values(S.tracks).filter((t) => names.some((n) => String(t.path).toLowerCase().endsWith(n.replace(/\.[^.]+$/, '')) || String(t.path).toLowerCase().endsWith(n)));
+    const old = new Set(j.replace || []);
+    const find = () => Object.values(S.tracks).filter((t) => !old.has(t.id) && names.some((n) => String(t.path).toLowerCase().endsWith(n.replace(/\.[^.]+$/, '')) || String(t.path).toLowerCase().endsWith(n)));
     let ids = [];
     while (Date.now() - t0 < 20000) {
       await new Promise((r) => setTimeout(r, 900));
@@ -296,6 +297,11 @@ const QuickGet = {
       if (st && !st.scanning) { await loadLibrary(); ids = find().map((t) => t.id); if (ids.length) break; }
     }
     j.st = 'done';
+    // (v30) Delete and replace: the new copy is in, so the old one goes to the Recycle Bin
+    if (j.replace?.length && ids.length) {
+      try { await api('/api/delete', { body: { ids: j.replace } }); await loadLibrary(); ids = find().map((t) => t.id); Hist.add('del', `Replaced ${j.title}`, `${slQualityText(j)} copy in; the old one is in the Recycle Bin`); }
+      catch (e) { Hist.add('fail', `Couldn’t delete the old copy of ${j.title}`, e.message); }
+    } else if (j.replace?.length) Hist.add('fail', `${j.title}: the new copy didn’t turn up`, 'The old one was kept');
     renderSide(); renderMain();
     if (!ids.length) { Hist.add('dl', j.title, 'Downloaded'); return; }
     const al = S.tracks[ids[0]]?.album_id;
@@ -344,3 +350,53 @@ function ghostTileHtml(j) {
     <span class="tile-title">${esc(j.title)}</span><span class="tile-sub ghost-note">${esc(j.note || '')}</span></div>`;
 }
 
+
+const slQualityText = (j) => j.quality || 'New';
+/* (v30) Delete and replace: Soulseek is searched for the album, every copy found listed best first
+   (lossless and hi-res at the top, then the fastest). Click one to see its files, "Replace with this"
+   to fetch it; once it's in the library the old copy goes to the Recycle Bin (not before). */
+const Replace = {
+  async open(a) {
+    const w = { kind: 'album', artist: a.album_artist || a.artist, album: a.title, songs: a.tracks.map((id) => S.tracks[id]?.title).filter(Boolean).slice(0, 30) };
+    const dlg = Dlg.open(`${Dlg.head('Delete and replace')}<div class="rp"><p class="muted">${esc(a.title)} — ${esc(a.artist)} · you have ${a.tracks.length} song${a.tracks.length === 1 ? '' : 's'}${a.format ? ', ' + esc(a.format) : ''}</p><div class="rp-list">${Skel.list(6)}</div>
+      <div class="ask-btns"><button class="bubble" data-rp="search">Open in Search</button></div></div>`, { label: 'Delete and replace', width: 640 });
+    dlg.addEventListener('click', (e) => { if (e.target.closest('[data-rp="search"]')) { Dlg.close(dlg); slskFind(SlAuto.query(w)); } });
+    if (!SlskTab.ready()) { const st = await api('/api/slsk/status').catch(() => null); if (st) SlskTab.status = st; }
+    const box = $('.rp-list', dlg); if (!box) return;
+    if (!SlskTab.ready()) { box.innerHTML = '<p class="muted">Soulseek isn’t ready yet.</p>'; return; }
+    let found = [];
+    try { found = await SlAuto.search(SlAuto.query(w)); } catch (e) { box.innerHTML = `<p class="muted">${esc(e.message)}</p>`; return; }
+    if (!dlg.isConnected) return;
+    // songs matched loosely here (a different copy may name them differently): the album and artist must fit
+    const picks = SlAuto.rank(found, { ...w, songs: [] }).sort((x, y) => y.tier - x.tier || (y.r.tracks >= a.tracks.length) - (x.r.tracks >= a.tracks.length) || y.score - x.score);
+    if (!picks.length) { box.innerHTML = `<p class="muted">${found.length ? 'Nobody has a copy that matches.' : 'Nobody has it right now.'}</p>`; return; }
+    const size = (p) => fmtSize(p.files.reduce((n, f) => n + (f.size || 0), 0));
+    box.innerHTML = picks.slice(0, 40).map((p, i) => `<div class="rp-row" data-i="${i}" tabindex="0">
+        <span class="rp-q t${p.tier}">${esc(slQuality(p.r))}</span><span class="rp-n">${p.r.tracks} song${p.r.tracks === 1 ? '' : 's'} · ${size(p)}</span>
+        <span class="rp-u">${esc(p.r.user)}${p.r.free_slot ? ' · free now' : p.r.queue ? ` · ${p.r.queue} waiting` : ''}</span>
+        <div class="rp-files" hidden>${p.files.map((f) => `<div>${esc(f.name)}</div>`).join('')}<button class="bubble pink" data-go="${i}">Replace with this</button></div></div>`).join('');
+    const pick = (row) => { $$('.rp-row.on', box).forEach((r) => { if (r !== row) { r.classList.remove('on'); $('.rp-files', r).hidden = true; } }); row.classList.toggle('on'); $('.rp-files', row).hidden = !row.classList.contains('on'); row.focus({ preventScroll: true }); row.scrollIntoView({ block: 'nearest' }); };
+    box.addEventListener('click', (e) => {
+      const go = e.target.closest('[data-go]');
+      if (go) { Dlg.close(dlg); return this.go(a, w, picks[+go.dataset.go]); }
+      const row = e.target.closest('.rp-row'); if (row && !e.target.closest('.rp-files')) pick(row);
+    });
+    // ↑ ↓ go through them, Enter opens one
+    box.addEventListener('keydown', (e) => {
+      const row = e.target.closest('.rp-row'); if (!row) return;
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); const n = e.key === 'ArrowDown' ? row.nextElementSibling : row.previousElementSibling; if (n) pick(n); }
+      if (e.key === 'Enter' && !e.target.closest('button')) { e.preventDefault(); pick(row); }
+    });
+  },
+  async go(a, w, p) {
+    if (!(await VpnGuard.ok())) return;
+    const key = QuickGet.key(w);
+    const j = { key, id: 'ghost:' + key, ghost: true, kind: 'album', w, title: a.title, artist: firstArtist(a.artist), play: false, st: 'get', pct: 0, tried: [p.r.user], tries: 1, user: p.r.user, dir: p.r.dir, files: p.files, at: Date.now(), last: Date.now(),
+      quality: slQuality(p.r), note: `${slQuality(p.r)} · ${p.r.user}`, replace: a.tracks.slice(), art: coverUrl(a, true) };
+    QuickGet.jobs.push(j); QuickGet.redraw();
+    toast(`Replacing ${a.title}`);
+    try { await api('/api/slsk/download', { body: { user: p.r.user, files: p.files.map((f) => ({ filename: f.filename, size: f.size })) } }); }
+    catch (e) { j.st = 'fail'; j.note = e.message; }
+    SlskDl.watch(); QuickGet.redraw();
+  },
+};

@@ -944,19 +944,34 @@ const ArtFinder = {
     const seen = new Set(); this.results = [];
     for (let i = 0; i < 8; i++) for (const list of all) { const r = list?.[i]; if (r?.cover_thumb && !seen.has(r.cover_full)) { seen.add(r.cover_full); this.results.push(r); } }
     if (!this.results.length) { g.innerHTML = `<p class="muted">${all.every((x) => x === null) ? 'Couldn\'t reach the artwork sources. Check your internet connection.' : 'No artwork found. Try a shorter album name.'}</p>`; return; }
+    // (v30) drawn once; each picture's size arrives from the server (which reads only the start of the
+    // file) and is written into its card, and the cards are put biggest first once they're all in —
+    // moved, not redrawn, so nothing loads again or blinks away
     this.render();
+    let left = this.results.length;
+    const done = () => { if (--left === 0) this.sort(); };
+    const gen = (this.gen = (this.gen || 0) + 1);
     for (const r of this.results) {
-      const im = new Image();
-      im.onload = () => { this.sizes[r.cover_full] = [im.naturalWidth, im.naturalHeight]; this.render(); };
-      im.onerror = () => { this.sizes[r.cover_full] = [0, 0]; this.render(); };
-      im.src = r.cover_full;
+      api(`/api/lookup/imgsize?u=${encodeURIComponent(r.cover_full)}`)
+        .then((d) => { this.sizes[r.cover_full] = [d.w, d.h]; }, () => { this.sizes[r.cover_full] = null; })
+        .finally(() => { if (gen !== this.gen) return; this.label(r); done(); });
     }
+    setTimeout(() => { if (gen === this.gen) this.sort(); }, 6000);
   },
   render() {
-    const order = this.results.map((r, i) => [r, i]).filter(([r]) => this.sizes[r.cover_full]?.[0] !== 0)
-      .sort((a, b) => (this.sizes[b[0].cover_full]?.[0] || 0) - (this.sizes[a[0].cover_full]?.[0] || 0));
-    $('#afGrid', this.root).innerHTML = order.map(([r, i]) => { const sz = this.sizes[r.cover_full];
-      return `<button class="af-c" data-pick="${i}" title="Use this artwork"><span class="af-size${sz && sz[0] >= 1000 ? ' hi' : ''}">${sz ? `${sz[0]} × ${sz[1]}` : '…'}</span><img src="${esc(r.cover_thumb)}" alt="" loading="lazy"><b>${esc(r.title)}</b><span>${esc(r.artist)} · ${SOURCES[r.source]}</span></button>`; }).join('');
+    $('#afGrid', this.root).innerHTML = this.results.map((r, i) => `<button class="af-c" data-pick="${i}"><span class="af-size">…</span><img src="${esc(r.cover_thumb)}" alt="" decoding="async" onerror="this.closest('.af-c').hidden=true"><b>${esc(r.title)}</b><span>${esc(r.artist)}${r.date ? ' · ' + esc(r.date.slice(0, 4)) : ''} · ${esc(SOURCES[r.source] || r.source)}</span></button>`).join('');
+  },
+  label(r) {
+    const i = this.results.indexOf(r), el = $(`#afGrid [data-pick="${i}"] .af-size`, this.root); if (!el) return;
+    const sz = this.sizes[r.cover_full];
+    el.textContent = sz ? `${sz[0]} × ${sz[1]}` : '?'; el.classList.toggle('hi', !!sz && sz[0] >= 1000);
+  },
+  sort() {
+    const g = $('#afGrid', this.root); if (!g) return;
+    const w = (el) => this.sizes[this.results[+el.dataset.pick]?.cover_full]?.[0] || 0;
+    const cards = [...g.children].sort((a, b) => w(b) - w(a));
+    if (cards.every((c, k) => g.children[k] === c)) return;
+    g.append(...cards);
   },
   async use(url, data) {
     const body = { edits: this.ids.map((id) => ({ id })), embed_art: LS.get('embedArt', true), folder_art: LS.get('folderArt', false), cover: data ? { data_b64: data } : { url } };

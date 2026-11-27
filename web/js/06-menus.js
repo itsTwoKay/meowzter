@@ -142,6 +142,7 @@ function albumMenuItems(a) {
     Repair.gappy(a) ? { label: 'Find missing…', act: () => Repair.missing(a) } : null,
     { label: 'Hide', act: () => hideAlbums([a]) },
     { label: 'Delete…', key: 'Del', act: () => deleteAlbum(a) },
+    { label: 'Delete and replace…', act: () => Replace.open(a) },
     '-',
     { label: 'Auto-Tag by Album', key: 'Ctrl+Shift+T', act: () => AutoTagger.launch(ids) },
     { label: 'Auto-Tag by Track', sub: [

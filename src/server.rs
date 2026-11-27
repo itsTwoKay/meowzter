@@ -1173,6 +1173,15 @@ struct SearchQ {
     album: Option<String>,
     id: Option<String>,
 }
+/// (v30) How big a cover found online is, measured from the start of its file.
+async fn lookup_imgsize(Query(q): Query<std::collections::HashMap<String, String>>) -> Response {
+    let u = q.get("u").cloned().unwrap_or_default();
+    match tokio::task::spawn_blocking(move || lookup::image_size(&u)).await {
+        Ok(Ok((w, h))) => Json(json!({ "w": w, "h": h })).into_response(),
+        Ok(Err(e)) => err(StatusCode::BAD_GATEWAY, e),
+        Err(e) => err(StatusCode::INTERNAL_SERVER_ERROR, e),
+    }
+}
 async fn lookup_search(Query(q): Query<SearchQ>) -> Response {
     let r = tokio::task::spawn_blocking(move || {
         lookup::search(&q.source, q.artist.as_deref().unwrap_or(""), q.album.as_deref().unwrap_or(""))
@@ -1391,6 +1400,7 @@ pub async fn run(opts: Options, ready: Option<std::sync::mpsc::Sender<String>>) 
         .route("/api/jobs/act", post(jobs_act))
         .route("/api/lookup/search", get(lookup_search))
         .route("/api/lookup/release", get(lookup_release))
+        .route("/api/lookup/imgsize", get(lookup_imgsize))
         .route("/api/rate/{id}", post(rate))
         .route("/api/played/{id}", post(played))
         .route("/api/skipped/{id}", post(skipped))
