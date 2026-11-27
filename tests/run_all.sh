@@ -6,7 +6,7 @@ set -u
 cd "$(dirname "$0")/.."
 PROFILE=fast; [ "${1:-}" = "--release" ] && PROFILE=release
 T=$(mktemp -d /tmp/cdshelf-tests.XXXX)
-echo "== building ($PROFILE)"; cargo build --profile $PROFILE --bin cdshelf -q || exit 1
+echo "== building ($PROFILE)"; cargo build --profile $PROFILE --workspace --bins -q || exit 1
 echo "== unit tests"; cargo test --profile $PROFILE -q 2>&1 | grep -E "test result|FAILED|panicked"
 python3 tests/fixtures.py "$T" || exit 1
 pkill -f "tests/mock.py" 2>/dev/null; (MOCK_DIR="$T" FLAKY=0 python3 tests/mock.py > "$T/mock.log" 2>&1 &)
@@ -23,4 +23,5 @@ FAIL=0
 for t in tests/test_api.py tests/test_ui.py; do
   echo "== $t"; python3 "$t" || FAIL=1
 done
+echo "== tests/test_hub.py"; python3 tests/test_hub.py $PROFILE "$T" || FAIL=1
 [ $FAIL = 0 ] && echo "ALL PASSED" || { echo "SOME FAILED (logs in $T)"; exit 1; }

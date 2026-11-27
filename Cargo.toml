@@ -1,6 +1,6 @@
 [package]
 name = "cdshelf"
-version = "0.30.0"
+version = "0.31.0"
 edition = "2024"
 default-run = "cdshelf"
 
@@ -75,3 +75,6 @@ panic = "abort"
 # the system folder chooser ("Download to…")
 rfd = "0.15"
 windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Graphics_Dwm", "Win32_Security", "Win32_System_JobObjects", "Win32_System_Threading"] }
+
+[workspace]
+members = [".", "hub"]

@@ -1,0 +1,81 @@
+# Meowzter Hub
+
+A small server that gives Meowzter accounts, friends by username, and listening parties that work from anywhere. It also serves the website (sign up, your account, and a page that opens your own Meowzter in the browser).
+
+**What it carries:** sign-ins, who's friends with whom, who's online, friend requests, party links, and the small sealed messages friends' copies send each other (what's playing, chat, party sync, library listings). The apps seal these end to end before sending them, so the Hub forwards them but can't read them.
+
+**What it doesn't carry:** music. Songs still go straight from friend to friend, which keeps bandwidth (and the bill) near zero.
+
+**What it keeps:** a single SQLite file holding accounts (username, optional email, Argon2-hashed password), the computers signed in, friend links and pending requests. A nightly copy is made automatically.
+
+## What it costs
+
+- **A server: about $4–6 a month.** The Hub uses roughly 10–30 MB of memory, so the smallest plans are enough. Options include:
+  - DigitalOcean: Basic Droplet, $4/mo (512 MB) or $6/mo (1 GB).
+  - Hetzner: CX23 (Europe), about €5.49/mo after its 2026 price changes.
+  - Any VPS running Ubuntu 24.04 works.
+- **A domain name, needed for HTTPS.**
+  - Free: a subdomain from DuckDNS (e.g. `meowzter-kay.duckdns.org`).
+  - Paid: your own domain, about $10–15 a year.
+- **Email (optional).** Only needed if you want password-reset emails. Resend's free plan sends 3,000 a month (100 a day). Without email, people who sign up with only a username can't reset their password, and reset links for email accounts are written to the server log.
+
+## Set it up (about 15 minutes)
+
+You need the `meowzter-hub` binary (in this zip at `hub/bin/meowzter-hub`, built for Linux x86-64; runs on Ubuntu 22.04+ and Debian 12+) and the `hub/deploy` folder.
+
+1. **Create the server.** Choose Ubuntu 24.04 (or Debian 12) and the smallest plan, and add your SSH key.
+2. **Point your domain at it.** Make an `A` record for `hub.yourdomain.com` that points to the server's IP address. With DuckDNS, enter the IP on its page.
+3. **Copy the files to the server** (from the unzipped `cdshelf` folder):
+   ```
+   scp hub/bin/meowzter-hub hub/deploy/* root@YOUR.SERVER.IP:/root/hub/
+   ```
+4. **Install:**
+   ```
+   ssh root@YOUR.SERVER.IP
+   cd /root/hub && sudo bash install.sh hub.yourdomain.com
+   ```
+   This installs Caddy (which handles HTTPS automatically), runs the Hub as a locked-down service, opens ports 80 and 443 in the firewall, and turns on the nightly backup.
+5. **Open `https://hub.yourdomain.com`** and create your account.
+6. **In Meowzter, go to Settings → Account,** enter `hub.yourdomain.com`, and sign in. Alternatively, open the website's **Open Meowzter** page on the same computer, which signs the app in for you.
+
+Settings live in `/etc/meowzter-hub.env`. After editing it, run `systemctl restart meowzter-hub`.
+
+| Setting | What it's for |
+|---|---|
+| `HUB_PUBLIC_URL` | The site's address, used in emails and party links |
+| `HUB_DOWNLOAD_URL` | Where the website's Download button goes (leave empty to hide the button) |
+| `RESEND_API_KEY`, `HUB_MAIL_FROM` | Email for password resets and address confirmation. `HUB_MAIL_FROM` must be an address on a domain you've verified in Resend, e.g. `Meowzter <hub@yourdomain.com>` |
+
+**Updating:** copy the new binary over, then run `sudo bash update.sh`.
+
+**Logs:** `journalctl -u meowzter-hub -f`
+
+**Backups:** `/var/lib/meowzter-hub/backups/`. Copy one of these somewhere off the server now and then.
+
+### With Docker instead
+
+From the project's root folder, run:
+
+```
+export HUB_DOMAIN=hub.yourdomain.com
+docker compose -f hub/deploy/docker-compose.yml up -d
+```
+
+This builds the Hub from source, which needs about 2 GB of memory. Building on a 512 MB server will fail, so either build on a bigger machine or use the ready-made binary and `install.sh` instead.
+
+### Pre-filling the Hub address in the app
+
+If you build Meowzter with `MEOWZTER_HUB_URL=https://hub.yourdomain.com`, the address is already filled in under Settings → Account.
+
+## How it works
+
+- **Accounts.** An account is a username (3–24 characters) and a password (at least 8 characters), with an optional email. A username or an email works for signing in.
+  - Passwords are hashed with Argon2id.
+  - Sign-ups, sign-ins and resets are rate-limited per address.
+  - A wrong username takes as long to reject as a wrong password, so nobody can tell which usernames exist.
+- **Friends.** When someone adds a username, their Meowzter makes a one-time invite and the Hub delivers it to the other person's Meowzter.
+  - If they accept, the two copies exchange keys. They connect directly when they can, and through the Hub when they can't.
+  - The Hub only passes messages between copies that each list the other as a friend. The one exception is the first hello: it's allowed while a friend request is open, or when the other copy is hosting a party.
+- **Online.** Each signed-in Meowzter keeps one long-poll open (at most 25 s). A copy counts as online while it keeps polling.
+- **Parties.** Starting a party while signed in gives it a link like `https://hub.yourdomain.com/p/ab12c`. Anyone with an account can open it and join from their own Meowzter.
+- **The website's Open Meowzter page** looks for Meowzter on this computer (on `127.0.0.1`, ports 7790–7795 and 7777–7780) and opens it in the browser. When you're signed in on the site, it passes along a one-time code, and the app asks before using it.
