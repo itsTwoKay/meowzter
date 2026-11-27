@@ -172,6 +172,7 @@ const Settings = {
     $('#modalRoot').innerHTML = `<div class="modal-wrap" id="setWrap"><div class="modal" role="dialog" aria-modal="true" aria-label="Settings" style="width:min(760px,100%)">
       <header><h2>Settings</h2><button class="icon-btn" data-s="close" aria-label="Close">${icon('x')}</button></header>
       <div class="pane">
+        <section class="set-sec" id="setAccount"><h3>Account</h3><div id="hubBox"></div></section>
         <section class="set-sec"><h3>Music folders</h3><div id="rootRows"></div>
           <div style="display:flex;gap:8px;margin-top:8px"><button class="bubble ghost" data-s="addroot">Add folder</button><button class="bubble pink" data-s="saveroots">Save and rescan</button><button class="bubble" data-s="rescan">Rescan now</button></div>
           <p class="err" id="rootErr2"></p></section>
@@ -233,7 +234,8 @@ const Settings = {
       </div></div></div>`;
     this.renderRoots();
     Conns.render();
-    if (section) requestAnimationFrame(() => $({ spotify: '#setSpotify', downloads: '#setDownloads', hidden: '#setHidden', remote: '#setRemote', scrobble: '#setScrobble', about: '#setAbout' }[section] || '#setSlsk')?.scrollIntoView({ block: 'start' }));
+    HubUI.render();
+    if (section) requestAnimationFrame(() => $({ account: '#setAccount', spotify: '#setSpotify', downloads: '#setDownloads', hidden: '#setHidden', remote: '#setRemote', scrobble: '#setScrobble', about: '#setAbout' }[section] || '#setSlsk')?.scrollIntoView({ block: 'start' }));
     api('/api/datadir').then((d) => { const el = $('#dataDir'); if (el) el.textContent = d.path; }).catch(() => {});
     $('#importIn').onchange = (e) => { const f = e.target.files[0]; if (f) this.importBackup(f); };
     const w = $('#setWrap');

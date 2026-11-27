@@ -27,6 +27,11 @@ The desktop app remembers its window size and position.
 
 ## What's in it
 
+**New in 0.31: accounts and Meowzter Hub**
+- *Settings → Account*: sign in to a Meowzter Hub, a small server you run for about $4–6 a month (see `hub/README.md`). Then friends add you by username, requests reach you wherever you are, and friends who can't reach each other directly still see what's playing, chat and listen along, all sealed end to end. Songs still go friend to friend.
+- Listening parties get a web link (`https://your.hub/p/…`) that anyone with an account can open to join.
+- The Hub's website: create an account (with an email, or just a username), manage it, and *Open Meowzter*, which opens the Meowzter running on your computer in the browser and signs it in.
+
 **New in 0.30**
 - Duplicates: two versions of a song (*Me Gusta* and *Me Gusta (Version Salsa)*, a live take, a remix, a radio edit) are different songs; only remasters, explicit/clean and "feat." notes count as the same recording, and only when the lengths agree.
 - Tidy up shows each album against its real tracklist: missing songs, doubles, songs out of place and ones that aren't on the release. *Auto-tag* is one click from there.
