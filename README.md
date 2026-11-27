@@ -27,6 +27,15 @@ The desktop app remembers its window size and position.
 
 ## What's in it
 
+**New in 0.30**
+- Duplicates: two versions of a song (*Me Gusta* and *Me Gusta (Version Salsa)*, a live take, a remix, a radio edit) are different songs; only remasters, explicit/clean and "feat." notes count as the same recording, and only when the lengths agree.
+- Tidy up shows each album against its real tracklist: missing songs, doubles, songs out of place and ones that aren't on the release. *Auto-tag* is one click from there.
+- *Delete and replace…* in an album's ⋯ menu: Soulseek copies of it, best quality first; pick one, check its files, and it's downloaded and swapped in (the old copy goes to the Recycle Bin, and stays if the download fails).
+- Find missing tracks also looks on MusicBrainz and iTunes, tries the album's name without "Deluxe", "Remaster" and the like, and never remembers a failed lookup.
+- The playing song's bars follow the music. Middle-click in the albums view scrolls (click to toggle, or hold).
+- The open album's player bar matches the full-screen lyrics one, and the tracklist and *Sync lyrics* no longer sit under it.
+- Faster album opening: cover colours and blurred backdrops are worked out by the server once and kept, so opening an album paints almost nothing.
+
 **The library**
 - Tabs, like MusicBee: each tab keeps its own view, list, search, sort, grouping and scroll position, with back/forward history. **Music, Tags and Search stay at the left**, pinned in place; every other tab goes to their right, and a new one always opens at the far right (drag tabs to reorder them among themselves). Tabs share the strip and get narrower as there are more of them, like Brave; while you close them one after another they keep their width, so the next × slides under your mouse, and they spread out again once the mouse leaves the strip. The pinned tabs sit in a box of their own, so tabs scrolling past never show through them. When the strip is full it scrolls sideways — use the wheel over any tab — and the + stays in reach at its end. Artists, playlists, radios, friends and shared playlists always open in a tab of their own (or the one already showing them) — Music is never replaced. `+` (or Ctrl+T) opens another. Double-click a tab to rename it; middle-click or Ctrl+W closes it.
 - Albums view: every album's cover in a grid, with the album and artist under it.

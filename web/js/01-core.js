@@ -247,16 +247,37 @@ const cancelIdle = (h) => { if (h == null) return; if (window.cancelIdleCallback
 function pumpColors() {
   if (colorBusy < 2 && colorQ.length && !pumpColors.q) { pumpColors.q = true; idle(() => { pumpColors.q = false; pumpColorsNow(); }); }
 }
+/* (v30) Covers in the library get their colours from the server (worked out there from the grid
+   cover, side by side, and kept), a batch at a time — nothing to fetch, decode or read back here.
+   Only a picture that isn't the library's (one you're trying out, a streamed album) is sampled here. */
+const serverColor = (a) => a.has_art && !ArtNow.m.get(a.id) && !a.remote && !a._sampleHere;
+function colorsDone(k, res) {
+  S.colors[k] = res; saveColors();
+  (colorWaiters.get(k) || []).forEach((f) => f(res)); colorWaiters.delete(k);
+}
 function pumpColorsNow() {
+  const batch = [];
+  for (let i = 0; i < colorQ.length && batch.length < 48;) { if (serverColor(colorQ[i])) batch.push(colorQ.splice(i, 1)[0]); else i++; }
+  if (batch.length) {
+    colorBusy++;
+    const keys = new Map(batch.map((a) => [colorKey(a), a]));
+    fetch('/api/colors?ids=' + batch.map((a) => encodeURIComponent(a.id)).join(',')).then((r) => r.ok ? r.json() : {}).catch(() => ({})).then((got) => {
+      for (const [k, a] of keys) {
+        if (got[k]) colorsDone(k, got[k]);
+        else { a._sampleHere = 1; colorQ.push(a); } // the server couldn't: try here instead
+      }
+      colorBusy--; pumpColors();
+    });
+  }
   while (colorBusy < 2 && colorQ.length) {
+    if (serverColor(colorQ[0])) break;
     const a = colorQ.shift(); colorBusy++;
     const k = colorKey(a); // (the picture being sampled now, even if the cover changes meanwhile)
     const done = (src) => {
       let res = { v: 2, c: '#c9cfe6', t: '#1b1640', hue: 230, sat: .2, lum: .8, bh: 230, bs: .1, bl: .5 };
       try { if (src && (src.width || src.naturalWidth)) res = sampleColor(src); } catch { /* tainted or broken */ }
       src?.close?.();
-      S.colors[k] = res; saveColors();
-      (colorWaiters.get(k) || []).forEach((f) => f(res)); colorWaiters.delete(k);
+      colorsDone(k, res);
       colorBusy--; pumpColors();
     };
     tinyBitmap(coverUrl(a, true), 24).then(done, () => done(null));

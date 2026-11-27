@@ -388,7 +388,7 @@ Stage.info.addEventListener('contextmenu', (e) => {
    Each one is blurred once on a small canvas (cheap, and as smooth as a real lens blur), cached,
    then simply scaled up by the GPU. Used behind the open CD and the full-screen lyrics. */
 const Blur = {
-  cache: new Map(), loading: new Map(),
+  cache: new Map(), loading: new Map(), keep: [],
   /** A small tile of grey noise, made once, laid over every backdrop as dither. */
   noise() {
     if (this._n) return this._n;
@@ -402,6 +402,18 @@ const Blur = {
     const k = colorKey(a);
     if (this.cache.has(k)) return Promise.resolve(this.cache.get(k));
     if (this.loading.has(k)) return this.loading.get(k);
+    if (serverColor(a)) {
+      /* (v30) a library cover's backdrop is made by the server once and kept: here it's only
+         fetched and decoded (off the main thread), so opening an album paints nothing itself */
+      const url = `/api/backdrop/${a.id}?v=${a.art_v}`, im = new Image(); im.decoding = 'async'; im.src = url;
+      const job = im.decode().then(() => url, () => null).then((u) => {
+        if (!u) { this.loading.delete(k); return this.get({ ...a, remote: 'here' }); } // the server couldn't: paint it here
+        this.cache.set(k, u); this.keep.push(im); if (this.keep.length > 24) this.keep.shift(); // decoded ones stay ready
+        return u;
+      });
+      this.loading.set(k, job);
+      return job.finally(() => this.loading.delete(k));
+    }
     const job = new Promise((res) => {
       const draw = (src) => {
         /* Big enough that stretching it to the screen stays smooth, with a fine noise layer laid

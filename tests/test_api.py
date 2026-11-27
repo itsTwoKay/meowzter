@@ -1,5 +1,5 @@
 """API tests against the two copies run_all.sh starts (A on 7890, B on 7891)."""
-import json, time, urllib.request
+import json, time, urllib.request, urllib.parse
 A, B = "http://127.0.0.1:7890", "http://127.0.0.1:7891"
 fails = []
 def api(base, path, body=None, method=None):
@@ -69,5 +69,19 @@ os.rename(sd + "-out", sd); time.sleep(9)
 l3 = api(B, "/api/library")
 check("drive back: online again", not any(a.get("off") for a in l3["albums"]) and len(l3["albums"]) == n_before)
 shutil.move(os.path.join(sd, first), os.path.join(root, first)); api(B, "/api/roots", {"roots": [root]}); shutil.rmtree(sd, ignore_errors=True)
+# (v30) colours and backdrops made by the server; image sizes for the artwork finder
+lib = api(A, "/api/library"); arted = [a for a in lib["albums"] if a.get("has_art")]
+if arted:
+    a0 = arted[0]; cs = api(A, "/api/colors?ids=" + ",".join(a["id"] for a in arted[:3]))
+    k = f'{a0["id"]}:{a0["art_v"]}'
+    check("album colours from the server", k in cs and cs[k].get("v") == 2 and cs[k]["c"].startswith("rgb("), list(cs)[:2])
+    check("album colours kept", k in api(A, "/api/colors"))
+    bd = urllib.request.urlopen(f'{A}/api/backdrop/{a0["id"]}?v={a0["art_v"]}', timeout=60)
+    body = bd.read()
+    check("album backdrop", bd.headers["content-type"] == "image/jpeg" and body[:2] == b"\xff\xd8" and len(body) > 2000, len(body))
+    sz = api(A, "/api/lookup/imgsize?u=" + urllib.parse.quote(f'{A}/api/cover/{a0["id"]}'))
+    check("artwork size check", sz.get("w", 0) > 0 and sz.get("h", 0) > 0, sz)
+else:
+    check("album colours from the server", False, "no covers in the fixtures")
 print("FAILED:", fails) if fails else print("api: all passed")
 raise SystemExit(1 if fails else 0)
