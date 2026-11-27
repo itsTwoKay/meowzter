@@ -1439,7 +1439,7 @@ html.flat #caseCanvas, html.flat .case-hint { display: none !important; }
    the words a little slower, and the library underneath fades back in */
 .stage-veil, .stage.on .stage-veil { transition: opacity .32s ease; }
 .stage:not(.on) .stage-veil { transition: opacity .22s ease; }
-.stage-info, .stage .stage-info { transform: translateY(8px); transition: opacity .42s cubic-bezier(.16, 1, .3, 1) .1s, transform .5s cubic-bezier(.22, .61, .36, 1) .1s !important; }
+.stage-info, .stage .stage-info { transform: translateY(8px); transition: opacity .42s cubic-bezier(.16, 1, .3, 1), transform .5s cubic-bezier(.16, 1, .3, 1) !important; }
 .stage.on .stage-info { transform: none; }
 .stage:not(.on) .stage-info { transform: none; transition: opacity .36s cubic-bezier(.16, 1, .3, 1) !important; }
 .stage-close, .stage.on .stage-close { transition: opacity .3s cubic-bezier(.16, 1, .3, 1) .1s; }

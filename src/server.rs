@@ -1,7 +1,7 @@
 //! Meowzter's local server: library scanning, streaming, tags, lookups, settings — and the embedded UI.
 //! Both front ends use it: `cdshelf` (opens in your browser) and `cdshelf-desktop` (its own window).
 
-use crate::{library, lookup, online, store, tags};
+use crate::{colors, library, lookup, online, store, tags};
 
 use axum::{
     body::Body,
@@ -593,8 +593,78 @@ fn sized_cover(app: &App, id: &str, px: u32, tag: &str, quality: u8) -> Option<(
     }
 }
 
+/// (v30) An album's colours (see colors.rs), from its grid-sized cover; worked out once per cover.
+fn album_colors(app: &App, id: &str) -> Option<Value> {
+    let (v, has) = app.lib.read().album(id).map(|a| (a.art_v, a.art.is_some()))?;
+    if !has {
+        return None;
+    }
+    let dir = app.store.lock().dir.clone();
+    let key = format!("{id}:{v}");
+    if let Some(c) = colors::get(&dir, &key) {
+        return Some(c);
+    }
+    let (b, _) = sized_cover(app, id, 420, "", 86)?;
+    let img = image::load_from_memory(&b).ok()?;
+    let c = colors::palette(&img);
+    colors::put(&dir, &key, c.clone());
+    Some(c)
+}
+
+/// (v30) An album's blurred backdrop (see colors.rs), made once from its grid cover and kept.
+async fn backdrop(State(app): S, AxPath(id): AxPath<String>) -> Response {
+    let res = tokio::task::spawn_blocking(move || -> Option<Vec<u8>> {
+        let v = app.lib.read().album(&id)?.art_v;
+        let cached = app.store.lock().dir.join("thumbs").join(format!("{id}_{v:x}_b1.jpg"));
+        if let Ok(b) = std::fs::read(&cached) {
+            return Some(b);
+        }
+        let (b, _) = sized_cover(&app, &id, 420, "", 86)?;
+        let img = image::load_from_memory(&b).ok()?;
+        let pic = colors::backdrop(&img);
+        let mut out = Vec::new();
+        pic.write_with_encoder(image::codecs::jpeg::JpegEncoder::new_with_quality(&mut out, 90)).ok()?;
+        let tmp = cached.with_extension("tmp");
+        if std::fs::write(&tmp, &out).is_ok() {
+            let _ = std::fs::rename(&tmp, &cached);
+        }
+        Some(out)
+    })
+    .await
+    .ok()
+    .flatten();
+    match res {
+        Some(b) => ([(header::CONTENT_TYPE, "image/jpeg".to_string()), (header::CACHE_CONTROL, "max-age=31536000".into())], b).into_response(),
+        None => StatusCode::NOT_FOUND.into_response(),
+    }
+}
+
+#[derive(Deserialize)]
+struct ColorsQ {
+    ids: Option<String>,
+}
+/// The colours of the albums asked for (worked out now, side by side, if they're new), or of every
+/// album already done. Keys are "album id:cover version", as the page keys them.
+async fn colors_get(State(app): S, Query(q): Query<ColorsQ>) -> Response {
+    let res = tokio::task::spawn_blocking(move || {
+        let dir = app.store.lock().dir.clone();
+        let Some(ids) = q.ids else { return Value::Object(colors::all(&dir)) };
+        use rayon::prelude::*;
+        let ids: Vec<&str> = ids.split(',').filter(|x| !x.is_empty()).take(400).collect();
+        let out: Vec<(String, Value)> = ids.par_iter().filter_map(|id| {
+            let v = app.lib.read().album(id)?.art_v;
+            album_colors(&app, id).map(|c| (format!("{id}:{v}"), c))
+        }).collect();
+        colors::save(&dir);
+        Value::Object(out.into_iter().collect())
+    })
+    .await
+    .unwrap_or(Value::Null);
+    Json(res).into_response()
+}
+
 /// While nothing else is going on, make the grid-sized covers the library will ask for — so scrolling
-/// and opening the app never wait on decoding a big scan of a cover.
+/// and opening the app never wait on decoding a big scan of a cover. (v30) Their colours too.
 fn warm_thumbs(app: Arc<App>) {
     static BUSY: AtomicBool = AtomicBool::new(false);
     if BUSY.swap(true, Ordering::SeqCst) {
@@ -603,6 +673,7 @@ fn warm_thumbs(app: Arc<App>) {
     let _ = std::thread::Builder::new().name("thumbs".into()).spawn(move || {
         let ids: Vec<(String, u64)> = app.lib.read().albums.iter().filter(|a| a.art.is_some()).map(|a| (a.id.clone(), a.art_v)).collect();
         let dir = app.store.lock().dir.join("thumbs");
+        let mut n = 0u32;
         for (id, v) in ids {
             if app.scanning.load(Ordering::Relaxed) {
                 break; // the scan finishing starts this again
@@ -611,7 +682,16 @@ fn warm_thumbs(app: Arc<App>) {
                 let _ = sized_cover(&app, &id, 420, "", 86);
                 std::thread::sleep(std::time::Duration::from_millis(8));
             }
+            let data = dir.parent().map(Path::to_path_buf).unwrap_or_default();
+            if colors::get(&data, &format!("{id}:{v}")).is_none() {
+                let _ = album_colors(&app, &id);
+                n += 1;
+                if n % 100 == 0 {
+                    colors::save(&data);
+                }
+            }
         }
+        colors::save(&dir.parent().map(Path::to_path_buf).unwrap_or_default());
         BUSY.store(false, Ordering::SeqCst);
     });
 }
@@ -1401,6 +1481,8 @@ pub async fn run(opts: Options, ready: Option<std::sync::mpsc::Sender<String>>) 
         .route("/api/lookup/search", get(lookup_search))
         .route("/api/lookup/release", get(lookup_release))
         .route("/api/lookup/imgsize", get(lookup_imgsize))
+        .route("/api/colors", get(colors_get))
+        .route("/api/backdrop/{id}", get(backdrop))
         .route("/api/rate/{id}", post(rate))
         .route("/api/played/{id}", post(played))
         .route("/api/skipped/{id}", post(skipped))
