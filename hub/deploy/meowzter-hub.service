@@ -1,0 +1,22 @@
+[Unit]
+Description=Meowzter Hub (accounts, friends, listening parties)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=meowzter
+Group=meowzter
+EnvironmentFile=/etc/meowzter-hub.env
+ExecStart=/opt/meowzter-hub/meowzter-hub
+Restart=always
+RestartSec=2
+# locked down: it only needs its own data folder
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ReadWritePaths=/var/lib/meowzter-hub
+MemoryMax=300M
+
+[Install]
+WantedBy=multi-user.target

@@ -308,7 +308,15 @@ async fn listen() {
                 lv.bound = port;
                 lv.bind_error.clear();
             }
-            let r = Router::new()
+            let _ = axum::serve(l, peer_router()).await;
+        }
+        Err(e) => b().live.lock().bind_error = format!("Port {port} is taken ({e})"),
+    }
+}
+
+/// What the friends port answers — also what answers friends' calls that come through the Hub.
+fn peer_router() -> Router {
+    Router::new()
                 .route("/peer/hello", post(p_hello))
                 .route("/peer/sync", post(p_sync))
                 .route("/peer/library", get(p_library))
@@ -327,11 +335,97 @@ async fn listen() {
                 .route("/peer/react", post(p_react))
                 .route("/peer/rekey", post(p_rekey))
                 .layer(axum::middleware::from_fn(sealing))
-                .layer(axum::extract::DefaultBodyLimit::max(8 * 1024 * 1024));
-            let _ = axum::serve(l, r).await;
-        }
-        Err(e) => b().live.lock().bind_error = format!("Port {port} is taken ({e})"),
+                .layer(axum::extract::DefaultBodyLimit::max(8 * 1024 * 1024))
+}
+
+// ---------------------------------------------------------------- through the Hub (see hub.rs)
+
+pub fn my_id() -> String {
+    b().d.lock().id.clone()
+}
+/// What the Hub is told about this copy: its id, name, public key, and the copies it counts as friends.
+pub fn hub_card() -> (String, String, String, Vec<String>) {
+    let d = b().d.lock();
+    (d.id.clone(), d.name.clone(), seal::public_of(&d.sk), d.friends.iter().map(|f| f.id.clone()).collect())
+}
+/// Signed in to a Hub: Friends is on.
+pub fn hub_signed_in() {
+    let was = {
+        let mut d = b().d.lock();
+        std::mem::replace(&mut d.on, true)
+    };
+    if !was {
+        save();
+        tokio::spawn(listen());
     }
+}
+/// A friend request that came through the Hub, from its username there.
+pub fn hub_request(code: &str, from: &str) {
+    if !code.is_empty() {
+        let _ = add_request(code, "hub", from);
+    }
+}
+/// The current party's invite, for its web link ("" with no party).
+pub fn party_code() -> String {
+    let p = b().d.lock().party.clone();
+    if p.is_empty() { p } else { invite_code(&p) }
+}
+/// One request as the friends port would take it, and its answer: (status, the answer's seal, body
+/// as base64, content type).
+pub async fn answer_frame(frame: &Value) -> (u16, String, String, String) {
+    use base64::Engine;
+    let method = frame["method"].as_str().filter(|m| ["GET", "POST", "PUT"].contains(m)).unwrap_or("GET");
+    let path = frame["path"].as_str().filter(|p| p.starts_with("/peer/")).unwrap_or("/peer/none");
+    let body = base64::engine::general_purpose::STANDARD.decode(frame["body"].as_str().unwrap_or_default()).unwrap_or_default();
+    let mut rb = Request::builder().method(method).uri(path);
+    for (k, v) in frame["headers"].as_object().into_iter().flatten() {
+        if ["x-buddy", "x-seal", "content-type"].contains(&k.as_str()) {
+            if let Some(v) = v.as_str() {
+                rb = rb.header(k.as_str(), v);
+            }
+        }
+    }
+    let Ok(req) = rb.body(Body::from(body)) else { return (400, String::new(), String::new(), String::new()) };
+    let Ok(resp) = peer_router().oneshot(req).await;
+    let (parts, body) = resp.into_parts();
+    let status = parts.status.as_u16();
+    let hv = |k: &str| parts.headers.get(k).and_then(|v| v.to_str().ok()).unwrap_or_default().to_string();
+    let (seal_h, ctype) = (hv("x-seal"), hv("content-type"));
+    let bytes = axum::body::to_bytes(body, 24 * 1024 * 1024).await.unwrap_or_default();
+    (status, seal_h, base64::engine::general_purpose::STANDARD.encode(&bytes), ctype)
+}
+/// The same request through the Hub: Some(status, answer seal, raw answer body).
+fn via_hub(fid: &str, method: &str, path: &str, headers: &[(&'static str, String)], bytes: &[u8]) -> Option<(u16, Option<String>, Vec<u8>)> {
+    use base64::Engine;
+    let hs: serde_json::Map<String, Value> = headers.iter().map(|(k, v)| (k.to_lowercase(), json!(v))).collect();
+    let frame = json!({ "method": method, "path": path, "headers": hs, "body": base64::engine::general_purpose::STANDARD.encode(bytes) });
+    let (st, seal_h, body) = super::hub::call(fid, frame)?;
+    if st == 0 {
+        return None;
+    }
+    let raw = base64::engine::general_purpose::STANDARD.decode(body).unwrap_or_default();
+    Some((st, (!seal_h.is_empty()).then_some(seal_h), raw))
+}
+/// When we last tried a friend's own addresses (a friend we only reach through the Hub is tried
+/// directly now and then, in case that starts working).
+fn direct_due(fid: &str) -> bool {
+    static LAST: OnceLock<Mutex<HashMap<String, u64>>> = OnceLock::new();
+    let mut m = LAST.get_or_init(Default::default).lock();
+    let t = now();
+    match m.get(fid) {
+        Some(at) if t < at + 60 => false,
+        _ => {
+            m.insert(fid.to_string(), t);
+            true
+        }
+    }
+}
+fn open_answer(key: Option<&[u8; 32]>, seal_h: Option<&str>, raw: Vec<u8>) -> Value {
+    let plain = match (key, seal_h.and_then(seal::base_of)) {
+        (Some(k), Some(b)) => seal::open_all(k, b, &raw).unwrap_or_default(),
+        _ => raw,
+    };
+    serde_json::from_slice(&plain).unwrap_or(Value::Null)
 }
 
 /// The friend calling, if the request carries their id and secret.
@@ -370,6 +464,7 @@ async fn p_hello(Json(r): Json<Hello>) -> Response {
     let out = json!({ "id": d.id, "name": d.name, "token": tin, "pk": seal::public_of(&d.sk) });
     drop(d);
     save();
+    super::hub::nudge();
     Json(out).into_response()
 }
 fn clean_name(s: &str) -> String {
@@ -797,6 +892,25 @@ fn call_via(fid: &str, method: &str, path: &str, body: Option<&Value>, may_relay
     let mut last = anyhow!("{} can't be reached", f.name);
     // (for tests: pretend a friend can't be reached directly)
     let cut = std::env::var("CDSHELF_TEST_UNREACHABLE").is_ok_and(|v| v.split(',').any(|x| x == fid));
+    // through the Hub: straight away for a friend we haven't reached directly lately
+    let hub_try = |last: &mut anyhow::Error| -> Option<Result<Value>> {
+        let (hs, bytes) = prepare(&f, key.as_ref(), method, path, body);
+        let (st, seal_h, raw) = via_hub(fid, method, path, &hs, &bytes)?;
+        if st == 401 {
+            return Some(Err(anyhow!("{} doesn't have you as a friend any more", f.name)));
+        }
+        if st >= 300 {
+            *last = anyhow!("{} answered {st}", f.name);
+            return None;
+        }
+        Some(Ok(open_answer(key.as_ref(), seal_h.as_deref(), raw)))
+    };
+    let hub_first = super::hub::up() && (cut || !f.reach || f.addrs.is_empty()) && (cut || f.addrs.is_empty() || !direct_due(fid));
+    if hub_first {
+        if let Some(r) = hub_try(&mut last) {
+            return r;
+        }
+    }
     for a in f.addrs.iter().filter(|_| !cut) {
         let url = format!("http://{a}{path}");
         let (hs, bytes) = prepare(&f, key.as_ref(), method, path, body);
@@ -829,6 +943,11 @@ fn call_via(fid: &str, method: &str, path: &str, body: Option<&Value>, may_relay
     }
     if let Some(x) = b().d.lock().friends.iter_mut().find(|x| x.id == fid) {
         x.reach = false;
+    }
+    if !hub_first {
+        if let Some(r) = hub_try(&mut last) {
+            return r;
+        }
     }
     // neither of us can reach the other: through a friend we both have
     if let (true, Some(k)) = (may_relay, key.as_ref()) {
@@ -1347,7 +1466,8 @@ async fn accept(Json(r): Json<AcceptReq>) -> Response {
         let body = json!({ "invite": inv, "id": me.id, "name": me.name, "addrs": my_addrs(), "token": tin, "pk": seal::public_of(&me.sk) });
         let addrs: Vec<String> = v["addrs"].as_array().cloned().unwrap_or_default().iter().filter_map(|x| x.as_str().map(String::from)).collect();
         let mut last = anyhow!("Couldn't reach them");
-        for a in &addrs {
+        let cut = std::env::var("CDSHELF_TEST_UNREACHABLE").is_ok_and(|v| v.split(',').any(|x| x == id));
+        for a in addrs.iter().filter(|_| !cut) {
             match agent().post(&format!("http://{a}/peer/hello")).send_json(&body) {
                 Ok(mut resp) if resp.status().as_u16() < 300 => {
                     let got: Value = resp.body_mut().read_json()?;
@@ -1359,12 +1479,34 @@ async fn accept(Json(r): Json<AcceptReq>) -> Response {
                         d.friends.push(f);
                     }
                     save();
+                    super::hub::nudge();
                     return Ok(out);
                 }
                 Ok(resp) if resp.status().as_u16() == 401 => return Err(anyhow!("That invite was already used or has run out — ask for a new one")),
                 Ok(resp) => last = anyhow!("They answered {}", resp.status().as_u16()),
                 Err(e) => last = anyhow!("Couldn't reach them at {a} ({e})"),
             }
+        }
+        // (v30) neither can reach the other: say hello through the Hub
+        let bytes = body.to_string().into_bytes();
+        if let Some((st, _, raw)) = via_hub(&id, "POST", "/peer/hello", &[("Content-Type", "application/json".into())], &bytes) {
+            if st == 401 {
+                return Err(anyhow!("That invite was already used or has run out — ask for a new one"));
+            }
+            if st < 300 {
+                let got: Value = serde_json::from_slice(&raw).unwrap_or(Value::Null);
+                let f = Friend { id: got["id"].as_str().unwrap_or(&id).to_string(), name: clean_name(got["name"].as_str().unwrap_or("Friend")), addrs: addrs.clone(), tin: tin.clone(), tout: got["token"].as_str().unwrap_or("").to_string(), since: now(), seen: now(), pk: v["pk"].as_str().or(got["pk"].as_str()).unwrap_or("").to_string(), ..Default::default() };
+                let out = friend_json(&f);
+                {
+                    let mut d = b().d.lock();
+                    d.friends.retain(|x| x.id != f.id);
+                    d.friends.push(f);
+                }
+                save();
+                super::hub::nudge();
+                return Ok(out);
+            }
+            last = anyhow!("They answered {st}");
         }
         Err(last)
     })
@@ -1388,6 +1530,7 @@ async fn unfriend(AxPath(id): AxPath<String>) -> Json<Value> {
         }
     }
     save();
+    super::hub::nudge();
     Json(json!({ "ok": true }))
 }
 async fn set_now(Json(r): Json<Value>) -> Json<Value> {
@@ -1587,6 +1730,17 @@ async fn party_start() -> Json<Value> {
     save();
     tokio::spawn(listen());
     let inv = invite_code(&code);
+    // (v30) with a Hub, a link anyone can open in a browser
+    if super::hub::linked() {
+        super::hub::nudge();
+        for _ in 0..30 {
+            let l = super::hub::party_link();
+            if !l.is_empty() {
+                return Json(json!({ "link": l, "code": inv, "app_link": format!("cdshelf://party/{}", inv.trim_start_matches("cdshelf-")) }));
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+        }
+    }
     Json(json!({ "link": format!("cdshelf://party/{}", inv.trim_start_matches("cdshelf-")), "code": inv }))
 }
 async fn party_stop() -> Json<Value> {
@@ -1598,7 +1752,23 @@ async fn party_stop() -> Json<Value> {
 /// Open a party link: become friends with the host if need be, then listen along.
 async fn party_join(Json(r): Json<Value>) -> Response {
     use base64::Engine;
-    let link = r["link"].as_str().unwrap_or_default().trim().to_string();
+    let mut link = r["link"].as_str().unwrap_or_default().trim().to_string();
+    // (v30) a party's web link (https://hub/p/…): the invite inside is on the Hub
+    if link.starts_with("http") && link.contains("/p/") {
+        let (base, id) = link.rsplit_once("/p/").map(|(b, i)| (b.to_string(), i.trim_end_matches('/').to_string())).unwrap_or_default();
+        let got = tokio::task::spawn_blocking(move || -> Option<String> {
+            let mut resp = agent().get(&format!("{base}/api/party/{id}")).call().ok()?;
+            let v: Value = resp.body_mut().read_json().ok()?;
+            v["code"].as_str().map(String::from)
+        })
+        .await
+        .ok()
+        .flatten();
+        match got {
+            Some(c) => link = c,
+            None => return (StatusCode::NOT_FOUND, Json(json!({ "error": "That party has ended" }))).into_response(),
+        }
+    }
     let raw = link.rsplit('/').next().unwrap_or(&link).trim_start_matches("cdshelf-").to_string();
     let Ok(v) = base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(raw.trim_end_matches('=')).map_err(|_| ()).and_then(|b| serde_json::from_slice::<Value>(&b).map_err(|_| ())) else {
         return (StatusCode::BAD_REQUEST, Json(json!({ "error": "That isn't a party link" }))).into_response();
@@ -1653,6 +1823,15 @@ async fn request_send(Json(r): Json<Value>) -> Response {
         }
         save();
         let code = invite_code(&tok);
+        // (v30) someone on the Hub, by their username there
+        if !to.contains('#') {
+            if let Some(v) = super::hub::request(to.trim_start_matches('@'), &code) {
+                if v["already"].as_bool() == Some(true) {
+                    return Ok(json!({ "already": to }));
+                }
+                return Ok(json!({ "sent": "hub", "name": v["username"].as_str().unwrap_or(&to) }));
+            }
+        }
         // among friends' friends
         let friends: Vec<String> = b().d.lock().friends.iter().map(|f| f.id.clone()).collect();
         for fid in friends {
@@ -1696,6 +1875,10 @@ async fn request_accept(AxPath(id): AxPath<String>) -> Response {
     resp
 }
 async fn request_decline(AxPath(id): AxPath<String>) -> Json<Value> {
+    let hub_from = b().d.lock().requests.iter().find(|x| x["id"].as_str() == Some(&id) && x["via"] == "hub").and_then(|x| x["user"].as_str().map(String::from));
+    if let Some(u) = hub_from {
+        super::hub::decline(&u);
+    }
     b().d.lock().requests.retain(|x| x["id"].as_str() != Some(&id));
     save();
     Json(json!({ "ok": true }))

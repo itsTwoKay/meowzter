@@ -1,0 +1,20 @@
+# docker compose up -d   (set HUB_DOMAIN first:  export HUB_DOMAIN=hub.example.com)
+services:
+  hub:
+    build: { context: ../.., dockerfile: hub/deploy/Dockerfile }
+    restart: unless-stopped
+    environment:
+      HUB_PUBLIC_URL: https://${HUB_DOMAIN}
+      HUB_TRUST_PROXY: "1"
+      HUB_DOWNLOAD_URL: ${HUB_DOWNLOAD_URL:-}
+      RESEND_API_KEY: ${RESEND_API_KEY:-}
+      HUB_MAIL_FROM: ${HUB_MAIL_FROM:-}
+    volumes: [ "hubdata:/data" ]
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    ports: [ "80:80", "443:443" ]
+    environment: { HUB_DOMAIN: "${HUB_DOMAIN}" }
+    command: caddy reverse-proxy --from ${HUB_DOMAIN} --to hub:8080
+    volumes: [ "caddydata:/data" ]
+volumes: { hubdata: {}, caddydata: {} }

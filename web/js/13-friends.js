@@ -464,3 +464,59 @@ const Buddies = {
     };
   },
 };
+
+// =====================================================================
+// (v30) ACCOUNT — signed in to a Meowzter Hub (see src/hub.rs and hub/): friends by username,
+// and friends reach you wherever you are
+// =====================================================================
+const HubUI = {
+  st: null,
+  async load() { this.st = await api('/api/hub/state').catch(() => null); return this.st; },
+  host(u) { try { return new URL(u).host; } catch { return u || ''; } },
+  async render(el = $('#hubBox')) {
+    if (!el) return;
+    const s = await this.load() || {};
+    if (s.signed_in) {
+      const state = s.connected ? 'Connected' : (s.error ? s.error : 'Connecting…');
+      el.innerHTML = `<div class="hub-in"><span class="hub-dot${s.connected ? ' on' : ''}"></span><div class="hub-who"><b>${esc(s.username)}</b><small>${esc(this.host(s.url))} · ${esc(state)}</small></div>
+        <button class="bubble ghost" data-hub="page">Account page</button><button class="bubble" data-hub="out">Sign out</button></div>`;
+    } else {
+      el.innerHTML = `<form class="hub-form" id="hubForm">
+        <input class="field" name="url" placeholder="Hub address" value="${esc(s.url || s.default_url || '')}" spellcheck="false" autocomplete="url">
+        <input class="field" name="login" placeholder="Username or email" autocomplete="username" spellcheck="false">
+        <input class="field" name="password" type="password" placeholder="Password" autocomplete="current-password">
+        <div class="btn-row" style="margin:0"><button class="bubble pink" type="submit">Sign in</button><button class="bubble ghost" type="button" data-hub="new">Create account</button></div>
+        <p class="err" id="hubErr">${s.error ? esc(s.error) : ''}</p></form>`;
+      $('#hubForm', el).onsubmit = async (e) => {
+        e.preventDefault(); const f = e.target, btn = $('button[type=submit]', f); btn.disabled = true; $('#hubErr', el).textContent = '';
+        try { await api('/api/hub/login', { body: { url: f.url.value, login: f.login.value, password: f.password.value } }); await Buddies.load(); this.render(el); }
+        catch (er) { $('#hubErr', el).textContent = er.message; btn.disabled = false; }
+      };
+    }
+    el.onclick = async (e) => {
+      const a = e.target.closest('[data-hub]')?.dataset.hub; if (!a) return;
+      if (a === 'out') { await api('/api/hub/logout', { body: {} }).catch(() => {}); this.render(el); }
+      if (a === 'page') window.open(s.url.replace(/\/$/, '') + '/account', '_blank', 'noopener');
+      if (a === 'new') { const u = $('#hubForm [name=url]', el).value.trim(); if (!u) return ($('#hubErr', el).textContent = 'Type the Hub address first'); window.open((/^https?:\/\//.test(u) ? u : 'https://' + u).replace(/\/$/, '') + '/signup', '_blank', 'noopener'); }
+    };
+  },
+  /** Opened from the website (#hub=…&link=…&party=…): sign in to that account, join that party — after a yes. */
+  fromLink() {
+    const p = new URLSearchParams(location.hash.slice(1)), hub = p.get('hub'), link = p.get('link'), party = p.get('party');
+    if (!hub || (!link && !party)) return;
+    history.replaceState(null, '', location.pathname + location.search);
+    const host = this.host(hub);
+    const w = Dlg.open(`<div class="hub-ask"><h3>${link ? `Sign in to ${esc(host)}?` : 'Join the listening party?'}</h3>
+      <p class="muted">${link ? (party ? 'Then join the listening party.' : 'Friends find you by your username there.') : esc(host)}</p>
+      <div class="btn-row"><button class="bubble pink" data-hubok>${link ? 'Sign in' : 'Join'}</button><button class="bubble ghost" data-dlg-x>Not now</button></div><p class="err" id="hubAskErr"></p></div>`, { width: 420, label: 'Meowzter account' });
+    $('[data-hubok]', w).onclick = async (e) => {
+      e.target.disabled = true;
+      try {
+        if (link) await api('/api/hub/link', { body: { url: hub, code: link } });
+        Dlg.close(w);
+        if (party) await Social.join(party);
+        await Buddies.load();
+      } catch (er) { $('#hubAskErr', w).textContent = er.message; e.target.disabled = false; }
+    };
+  },
+};

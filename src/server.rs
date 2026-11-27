@@ -45,6 +45,8 @@ mod identify;
 mod update;
 #[path = "buddies.rs"]
 mod buddies;
+#[path = "hub.rs"]
+mod hub;
 
 #[derive(Deserialize, Default)]
 struct LoudQ {
@@ -1443,6 +1445,7 @@ pub async fn run(opts: Options, ready: Option<std::sync::mpsc::Sender<String>>) 
         web_dir: std::env::var("CDSHELF_WEB_DIR").ok().map(PathBuf::from),
     });
     buddies::init(data_dir.clone(), app.clone());
+    hub::init(data_dir.clone());
     if !app.store.lock().user.roots.is_empty() {
         start_scan(app.clone());
     } else {
@@ -1494,6 +1497,7 @@ pub async fn run(opts: Options, ready: Option<std::sync::mpsc::Sender<String>>) 
         .route("/api/datadir", get(datadir_info).post(datadir_open))
         .merge(online::routes())
         .merge(buddies::routes())
+        .merge(hub::routes())
         .merge(remote::routes())
         .merge(identify::routes())
         .merge(update::routes())

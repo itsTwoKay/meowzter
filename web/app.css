@@ -3195,3 +3195,15 @@ body.autoscrolling, body.autoscrolling * { cursor: ns-resize !important; user-se
 .rp-files div { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .rp-files .bubble { align-self: flex-start; margin-top: 8px; }
 .dlg .rp { padding: 14px 22px 18px; overflow: auto; }
+
+/* (v30) account on a Meowzter Hub */
+.hub-form { display: grid; gap: 8px; max-width: 420px; }
+.hub-form .field { width: 100%; }
+.hub-in { display: flex; align-items: center; gap: 12px; }
+.hub-who { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+.hub-who small { color: var(--text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hub-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--text-3); flex: none; }
+.hub-dot.on { background: #2fb36b; }
+.hub-ask { padding: 22px 24px 18px; }
+.hub-ask h3 { margin: 0 0 6px; }
+.hub-ask p { margin: 0 0 16px; }

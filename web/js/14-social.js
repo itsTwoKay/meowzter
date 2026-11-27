@@ -238,9 +238,9 @@ const Social = {
     else what = [...ids.slice(0, 5), ...sp.slice(0, 5).map((t) => ({ kind: 'song', artist: t.artist, title: t.title, album: t.album || '', ms: t.ms || 0 }))];
     for (const w of what) { const u = await Share.link(w); if (u) await this.sendTo(this.chat, u); }
   },
-  /** Add a friend by name: their Meowzter name (name#1234) or their Soulseek name. That's all. */
+  /** Add a friend by name: their username (with an account), their Meowzter name (name#1234) or their Soulseek name. */
   addFriend() {
-    const w = Dlg.open(`<form class="addfr" id="afForm"><h3>Add a friend</h3><input class="field" id="afIn" placeholder="name#1234, or their Soulseek name" autocomplete="off" spellcheck="false" autofocus><button class="bubble pink addfr-go" type="submit">Send request</button><p class="af-msg muted" id="afMsg"></p></form>`, { width: 460, label: 'Add a friend' });
+    const w = Dlg.open(`<form class="addfr" id="afForm"><h3>Add a friend</h3><input class="field" id="afIn" placeholder="${HubUI.st?.signed_in ? 'Username, name#1234, or Soulseek name' : 'name#1234, or their Soulseek name'}" autocomplete="off" spellcheck="false" autofocus><button class="bubble pink addfr-go" type="submit">Send request</button><p class="af-msg muted" id="afMsg"></p></form>`, { width: 460, label: 'Add a friend' });
     const msg = (t) => { $('#afMsg', w).textContent = t; };
     setTimeout(() => $('#afIn', w)?.focus(), 30);
     $('#afForm', w).onsubmit = async (e) => {
@@ -250,6 +250,7 @@ const Social = {
         const r = await api('/api/buddy/request', { body: { to } });
         if (r.already) msg(`${r.already} is already your friend`);
         else if (r.sent === 'direct') { msg(`Request sent to ${r.name}#${r.tag}`); setTimeout(() => Dlg.close(w), 1400); }
+        else if (r.sent === 'hub') { msg(`Request sent to ${r.name}`); setTimeout(() => Dlg.close(w), 1400); }
         else {
           if (!SlskTab.ready()) { msg(r.unsure ? 'Nobody you know knows that name — and Soulseek isn’t running to try it there.' : 'Soulseek isn’t running, so a Soulseek name can’t be reached right now.'); return; }
           const me = this.me();
