@@ -479,13 +479,13 @@ const HubUI = {
     if (s.signed_in) {
       const state = s.connected ? 'Connected' : (s.error ? s.error : 'Connecting…');
       el.innerHTML = `<div class="hub-in"><span class="hub-dot${s.connected ? ' on' : ''}"></span><div class="hub-who"><b>${esc(s.username)}</b><small>${esc(this.host(s.url))} · ${esc(state)}</small></div>
-        <button class="bubble ghost" data-hub="page">Account page</button><button class="bubble" data-hub="out">Sign out</button></div>`;
+        <button class="bubble ghost" data-hub="page">Account page</button><button class="bubble" data-hub="out">Sign out</button></div>${await HubSetup.serverHtml()}`;
     } else {
       el.innerHTML = `<form class="hub-form" id="hubForm">
         <input class="field" name="url" placeholder="Hub address" value="${esc(s.url || s.default_url || '')}" spellcheck="false" autocomplete="url">
         <input class="field" name="login" placeholder="Username or email" autocomplete="username" spellcheck="false">
         <input class="field" name="password" type="password" placeholder="Password" autocomplete="current-password">
-        <div class="btn-row" style="margin:0"><button class="bubble pink" type="submit">Sign in</button><button class="bubble ghost" type="button" data-hub="new">Create account</button></div>
+        <div class="btn-row" style="margin:0"><button class="bubble pink" type="submit">Sign in</button><button class="bubble ghost" type="button" data-hub="new">Create account</button><button class="bubble ghost" type="button" data-hub="own">Run your own Hub…</button></div>
         <p class="err" id="hubErr">${s.error ? esc(s.error) : ''}</p></form>`;
       $('#hubForm', el).onsubmit = async (e) => {
         e.preventDefault(); const f = e.target, btn = $('button[type=submit]', f); btn.disabled = true; $('#hubErr', el).textContent = '';
@@ -496,6 +496,9 @@ const HubUI = {
     el.onclick = async (e) => {
       const a = e.target.closest('[data-hub]')?.dataset.hub; if (!a) return;
       if (a === 'out') { await api('/api/hub/logout', { body: {} }).catch(() => {}); this.render(el); }
+      if (a === 'own') HubSetup.open();
+      if (a === 'srvupdate') HubSetup.update();
+      if (a === 'srvremove') HubSetup.remove();
       if (a === 'page') window.open(s.url.replace(/\/$/, '') + '/account', '_blank', 'noopener');
       if (a === 'new') { const u = $('#hubForm [name=url]', el).value.trim(); if (!u) return ($('#hubErr', el).textContent = 'Type the Hub address first'); window.open((/^https?:\/\//.test(u) ? u : 'https://' + u).replace(/\/$/, '') + '/signup', '_blank', 'noopener'); }
     };
@@ -517,6 +520,95 @@ const HubUI = {
         if (party) await Social.join(party);
         await Buddies.load();
       } catch (er) { $('#hubAskErr', w).textContent = er.message; e.target.disabled = false; }
+    };
+  },
+};
+
+/* (v31) RUN YOUR OWN HUB — the app puts Meowzter Hub on a DigitalOcean server (src/hubsetup.rs):
+   a token, an address, an account; then it does the rest and signs you in. */
+const HubSetup = {
+  form: null, t: 0,
+  REGIONS: [['nyc3', 'New York'], ['tor1', 'Toronto'], ['sfo3', 'San Francisco'], ['lon1', 'London'], ['ams3', 'Amsterdam'], ['fra1', 'Frankfurt'], ['sgp1', 'Singapore'], ['syd1', 'Sydney'], ['blr1', 'Bangalore']],
+  async serverHtml() {
+    const st = await api('/api/hubsetup/state').catch(() => null);
+    if (!st?.server?.host) return '';
+    return `<div class="hs-srv"><span class="muted">Your server · ${esc(st.server.host)}</span><button class="linkish" data-hub="srvupdate">Update the Hub</button><button class="linkish" data-hub="srvremove">Delete the server</button></div>`;
+  },
+  open() {
+    const f = this.form || {};
+    const w = this.w = Dlg.open(`<form class="hs" id="hsForm">
+      <h3>Run your own Hub</h3><p class="muted hs-sub">A DigitalOcean server, from $4 a month. Meowzter sets it up.</p>
+      <label class="hs-l">DigitalOcean token <a href="https://cloud.digitalocean.com/account/api/tokens" target="_blank" rel="noopener">Make one</a></label>
+      <input class="field" name="token" type="password" autocomplete="off" spellcheck="false" placeholder="dop_v1_…" required>
+      <label class="hs-l">Address</label>
+      <div class="seg hs-seg"><button type="button" data-hsaddr="duckdns" aria-pressed="true">Free DuckDNS name</button><button type="button" data-hsaddr="domain" aria-pressed="false">My domain</button></div>
+      <div class="hs-addr" data-for="duckdns"><div class="hs-row"><input class="field" name="dname" placeholder="your-name" spellcheck="false"><span class="muted">.duckdns.org</span></div>
+        <div class="hs-row"><input class="field" name="dtoken" type="password" placeholder="DuckDNS token" autocomplete="off"><a href="https://www.duckdns.org" target="_blank" rel="noopener">duckdns.org</a></div></div>
+      <div class="hs-addr" data-for="domain" hidden><input class="field" name="host" placeholder="hub.example.com" spellcheck="false"></div>
+      <div class="hs-two"><div><label class="hs-l">Where</label><select class="field" name="region">${this.REGIONS.map(([k, l]) => `<option value="${k}">${l}</option>`).join('')}</select></div>
+        <div><label class="hs-l">Size</label><div class="seg hs-seg"><button type="button" data-hsmem="512" aria-pressed="true">$4 · 512 MB</button><button type="button" data-hsmem="1024" aria-pressed="false">$6 · 1 GB</button></div></div></div>
+      <label class="hs-l">Your account on it</label>
+      <div class="hs-two"><input class="field" name="username" placeholder="Username" autocomplete="username" spellcheck="false"><input class="field" name="password" type="password" placeholder="Password" autocomplete="new-password"></div>
+      <input class="field" name="email" type="email" placeholder="Email (optional)">
+      <div class="btn-row"><button class="bubble pink" type="submit">Create my Hub</button></div>
+      <p class="err" id="hsErr"></p></form>
+      <div class="hs-run" id="hsRun" hidden></div>`, { width: 520, label: 'Run your own Hub', onClose: () => clearTimeout(this.t) });
+    const fm = $('#hsForm', w);
+    let addr = f.kind || 'duckdns', mem = f.memory || 512;
+    const seg = (attr, v) => w.querySelectorAll(`[${attr}]`).forEach((b) => b.setAttribute('aria-pressed', String(b.getAttribute(attr) === String(v))));
+    const setAddr = (k) => { addr = k; seg('data-hsaddr', k); w.querySelectorAll('.hs-addr').forEach((d) => { d.hidden = d.dataset.for !== k; }); };
+    w.querySelectorAll('[data-hsaddr]').forEach((b) => b.onclick = () => setAddr(b.dataset.hsaddr));
+    w.querySelectorAll('[data-hsmem]').forEach((b) => b.onclick = () => { mem = +b.dataset.hsmem; seg('data-hsmem', mem); });
+    for (const [k, v] of Object.entries(f.values || {})) if (fm[k]) fm[k].value = v;
+    setAddr(addr); seg('data-hsmem', mem);
+    fm.onsubmit = async (e) => {
+      e.preventDefault();
+      const v = Object.fromEntries(new FormData(fm));
+      this.form = { kind: addr, memory: mem, values: { ...v, token: '', password: '', dtoken: '' } };
+      const body = { token: v.token, region: v.region, memory: mem, username: v.username, password: v.password, email: v.email,
+        addr: addr === 'duckdns' ? { kind: 'duckdns', name: v.dname, token: v.dtoken } : { kind: 'domain', host: v.host } };
+      this.body = body;
+      try { await api('/api/hubsetup/start', { body }); this.watch(); } catch (er) { $('#hsErr', w).textContent = er.message; }
+    };
+    api('/api/hubsetup/state').then((st) => { if (st?.running) this.watch(); });
+  },
+  watch() {
+    const w = this.w; if (!w?.isConnected) return;
+    $('#hsForm', w).hidden = true; const run = $('#hsRun', w); run.hidden = false;
+    const tick = async () => {
+      if (!w.isConnected) return;
+      const st = await api('/api/hubsetup/state').catch(() => null);
+      if (st) {
+        const done = !!st.done, failed = !st.running && !!st.error;
+        run.innerHTML = `<h3>${done ? 'Your Hub is ready' : failed ? 'Stopped' : st.kind === 'update' ? 'Updating your Hub' : 'Setting up your Hub'}</h3>
+          <ol class="hs-steps">${st.steps.map((s, i) => `<li class="${i < st.step || done ? 'ok' : i === st.step ? (failed ? 'bad' : 'now') : ''}"><span class="hs-mark">${i < st.step || done ? icon('check') : i === st.step && !failed ? '<span class="spin-dot"></span>' : ''}</span>${esc(s)}${i === st.step && st.note && !done ? `<small>${esc(st.note)}</small>` : ''}</li>`).join('')}</ol>
+          ${failed ? `<p class="err">${esc(st.error)}</p><div class="btn-row"><button class="bubble pink" data-hs="retry">Try again</button><button class="bubble ghost" data-hs="edit">Change details</button></div>` : ''}
+          ${done ? `<p><a href="${esc(st.done)}" target="_blank" rel="noopener">${esc(st.done.replace(/^https?:\/\//, ''))}</a></p><div class="btn-row"><button class="bubble pink" data-dlg-x>Done</button></div>` : ''}`;
+        run.onclick = async (e) => {
+          const a = e.target.closest('[data-hs]')?.dataset.hs;
+          if (a === 'retry') { if (st.kind === 'update') return this.update(); try { await api('/api/hubsetup/start', { body: this.body }); tick(); } catch (er) { run.querySelector('.err').textContent = er.message; } }
+          if (a === 'edit') { run.hidden = true; $('#hsForm', w).hidden = false; }
+        };
+        if (done) { await Buddies.load(); HubUI.render(); }
+        if (!st.running) return;
+      }
+      this.t = setTimeout(tick, 1000);
+    };
+    tick();
+  },
+  async update() {
+    try { await api('/api/hubsetup/update', { body: {} }); } catch (er) { return; }
+    if (!this.w?.isConnected) this.w = Dlg.open(`<div class="hs" style="display:none" id="hsForm"></div><div class="hs-run" id="hsRun"></div>`, { width: 460, label: 'Update your Hub', onClose: () => clearTimeout(this.t) });
+    this.watch();
+  },
+  remove() {
+    const w = Dlg.open(`<form class="hs" id="hsDel"><h3>Delete the server?</h3><p class="muted hs-sub">The Hub and every account on it go with it. Your music stays here.</p>
+      <input class="field" name="token" type="password" placeholder="DigitalOcean token" autocomplete="off" required>
+      <div class="btn-row"><button class="bubble pink" type="submit">Delete</button><button class="bubble ghost" type="button" data-dlg-x>Keep it</button></div><p class="err"></p></form>`, { width: 420, label: 'Delete the server' });
+    $('#hsDel', w).onsubmit = async (e) => {
+      e.preventDefault();
+      try { await api('/api/hubsetup/remove', { body: { token: e.target.token.value } }); await api('/api/hub/logout', { body: {} }).catch(() => {}); Dlg.close(w); HubUI.render(); }
+      catch (er) { $('.err', w).textContent = er.message; }
     };
   },
 };

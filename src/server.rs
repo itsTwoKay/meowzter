@@ -47,6 +47,8 @@ mod update;
 mod buddies;
 #[path = "hub.rs"]
 mod hub;
+#[path = "hubsetup.rs"]
+mod hubsetup;
 
 #[derive(Deserialize, Default)]
 struct LoudQ {
@@ -1446,6 +1448,7 @@ pub async fn run(opts: Options, ready: Option<std::sync::mpsc::Sender<String>>) 
     });
     buddies::init(data_dir.clone(), app.clone());
     hub::init(data_dir.clone());
+    hubsetup::init(data_dir.clone());
     if !app.store.lock().user.roots.is_empty() {
         start_scan(app.clone());
     } else {
@@ -1498,6 +1501,7 @@ pub async fn run(opts: Options, ready: Option<std::sync::mpsc::Sender<String>>) 
         .merge(online::routes())
         .merge(buddies::routes())
         .merge(hub::routes())
+        .merge(hubsetup::routes())
         .merge(remote::routes())
         .merge(identify::routes())
         .merge(update::routes())
