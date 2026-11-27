@@ -370,6 +370,16 @@ async fn sign_in(url: String, path: &'static str, body: Value) -> Response {
         Err(e) => err(e),
     }
 }
+/// Sign in from inside the app (after setting up a Hub of your own).
+pub async fn sign_in_with(url: &str, login: &str, password: &str) -> Result<(), String> {
+    let resp = sign_in(url.to_string(), "/api/dev/login", json!({ "login": login, "password": password })).await;
+    if resp.status().is_success() {
+        return Ok(());
+    }
+    let b = axum::body::to_bytes(resp.into_body(), 64 * 1024).await.unwrap_or_default();
+    let v: Value = serde_json::from_slice(&b).unwrap_or(Value::Null);
+    Err(v["error"].as_str().unwrap_or("Couldn't sign in").to_string())
+}
 #[derive(Deserialize)]
 struct LoginReq {
     url: String,

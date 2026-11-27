@@ -8,8 +8,10 @@ BIN="$HERE/meowzter-hub"; [ -f "$BIN" ] || BIN="$HERE/../meowzter-hub"
 [ -f "$BIN" ] || { echo "Put the meowzter-hub binary next to this script first."; exit 1; }
 
 echo "== packages"
-apt-get update -q
-apt-get install -y -q caddy ufw sqlite3 >/dev/null
+export DEBIAN_FRONTEND=noninteractive
+# (a new server may still be updating itself: wait for it rather than fail)
+apt-get -o DPkg::Lock::Timeout=600 update -q
+apt-get -o DPkg::Lock::Timeout=600 install -y -q caddy ufw sqlite3 >/dev/null
 
 echo "== the Hub"
 id meowzter >/dev/null 2>&1 || useradd --system --home /var/lib/meowzter-hub --shell /usr/sbin/nologin meowzter

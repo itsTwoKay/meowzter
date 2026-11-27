@@ -27,7 +27,8 @@ The desktop app remembers its window size and position.
 
 ## What's in it
 
-**New in 0.31: accounts and Meowzter Hub**
+**New in 0.31–0.32: accounts and Meowzter Hub**
+- *Settings → Account → Run your own Hub…* sets up a Hub on a $4 DigitalOcean server for you: paste a token, pick a free DuckDNS name (or your domain), and Meowzter creates the server, installs the Hub with HTTPS, makes your account and signs you in. *Update the Hub* and *Delete the server* are there afterwards.
 - *Settings → Account*: sign in to a Meowzter Hub, a small server you run for about $4–6 a month (see `hub/README.md`). Then friends add you by username, requests reach you wherever you are, and friends who can't reach each other directly still see what's playing, chat and listen along, all sealed end to end. Songs still go friend to friend.
 - Listening parties get a web link (`https://your.hub/p/…`) that anyone with an account can open to join.
 - The Hub's website: create an account (with an email, or just a username), manage it, and *Open Meowzter*, which opens the Meowzter running on your computer in the browser and signs it in.

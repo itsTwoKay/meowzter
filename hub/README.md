@@ -19,7 +19,34 @@ A small server that gives Meowzter accounts, friends by username, and listening 
   - Paid: your own domain, about $10–15 a year.
 - **Email (optional).** Only needed if you want password-reset emails. Resend's free plan sends 3,000 a month (100 a day). Without email, people who sign up with only a username can't reset their password, and reset links for email accounts are written to the server log.
 
-## Set it up (about 15 minutes)
+## The easy way: from Meowzter (about 5 minutes)
+
+In Meowzter, go to **Settings → Account → Run your own Hub…** and fill in:
+
+- **A DigitalOcean token.** Make one at cloud.digitalocean.com → API → Generate New Token, with read and write access. It's used for this setup only and is never saved.
+- **An address.** Either:
+  - a free DuckDNS name: sign in at duckdns.org, add a subdomain, and copy your token from the same page; or
+  - your own domain. If the domain's DNS is on DigitalOcean, the record is created for you. Otherwise, the app shows the server's IP address so you can point an `A` record at it.
+- **Where the server should be, and its size.** The $4 plan (512 MB) is only offered in some regions, including New York, Toronto, London and Bangalore. Elsewhere you get the $6 plan.
+- **The username and password for your account on the Hub.**
+
+Then press **Create my Hub**. Meowzter:
+
+1. creates the Droplet with an SSH key just for it;
+2. points the address at the Droplet;
+3. uploads the Hub and installs it (HTTPS, firewall, nightly backups);
+4. creates your account and signs you in.
+
+It shows each step as it goes. If a step fails, **Try again** picks up where it stopped and reuses the same server; it won't create a second one.
+
+Afterwards, Settings → Account shows your server, with two options:
+
+- **Update the Hub** uploads the Hub that comes with your version of Meowzter. No token is needed.
+- **Delete the server** removes the Droplet and everything on it. It asks for the token again.
+
+This uses the `ssh` and `scp` programs that come with Windows 10 and 11, macOS and Linux. On Windows, if they're missing, add them under Settings → System → Optional features → OpenSSH Client.
+
+## Set it up by hand (about 15 minutes)
 
 You need the `meowzter-hub` binary (in this zip at `hub/bin/meowzter-hub`, built for Linux x86-64; runs on Ubuntu 22.04+ and Debian 12+) and the `hub/deploy` folder.
 
