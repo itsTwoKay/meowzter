@@ -149,17 +149,19 @@ $('#sideToggle').onclick = () => { S.side = !S.side; LS.set('side', S.side); $('
     try { window.ipc?.postMessage('ready'); } catch {}
   })();
   // while nothing's happening, sample the colours of covers not seen yet, so any album you open is tinted at once
-  setTimeout(() => {
-    const todo = S.albums.filter((a) => !a.remote && a.has_art && !knownColor(a)).slice(0, 600);
+  // (v30) the server works them out for the whole library and keeps them: take them all first
+  setTimeout(async () => {
+    try { const all = await (await fetch('/api/colors')).json(); let n = 0; for (const k in all) if (!S.colors[k]) { S.colors[k] = all[k]; n++; } if (n) saveColors(); } catch {}
+    const todo = S.albums.filter((a) => !a.remote && a.has_art && !knownColor(a)).slice(0, 2000);
     let i = 0;
     const idle = window.requestIdleCallback || ((f) => setTimeout(() => f({ timeRemaining: () => 8 }), 250));
     const step = (dl) => {
-      while (i < todo.length && colorQ.length < 4 && (!dl || dl.timeRemaining() > 4)) { if (!knownColor(todo[i])) wantColor(todo[i]); i++; }
+      while (i < todo.length && colorQ.length < 48 && (!dl || dl.timeRemaining() > 4)) { if (!knownColor(todo[i])) wantColor(todo[i]); i++; }
       if (i < todo.length) idle(step, { timeout: 4000 });
     };
     idle(step, { timeout: 4000 });
   }, 2500);
-  window.cdshelf = { Replace, SlAuto, QuickGet, ArtFinder, knownColor, wantColor, slskFind, Missing, Tidy, compareTracks, Repair, toast, goArtist, Social, Share, bigImg, Buddies, ListSort, PlSide, SlskDl, SlskUser, Search, Slsk, Suggest, SlskTab, loadLibrary, renderSide, renderMain, Get, DlMark, DlNow, Spin, ArtistPage, Discover, Settings, Radio, LyFx, Stage, S, P, Q, Tabs, Hist, Repair, TorSetup, Lyr, Fsl, App, Tint, Theme, VGrid, AlbumSel, Grid, Layout, TlSel, Vol, TagEditor, TagPage, AutoTagger, Jobs, Gapless, ThumbRender, Spot, Slsk, SlskTab, SlskDl, SlskMenu, SlskUser, SlskBrowse, SlskChat, SlskLists, FolderPicker, Dlg, Settings, Imports, SlskBatch, SlskLink, SlAuto, QuickGet, LiveQ, Torr, Ytdl, VpnGuard, Discover, ArtistPage, Missing, Want, Ask, ArtNow, Place, MiniViz, Norm, LyFx, QuickGet, PlSide, Search, WebPl, Stream, Radio, Party, DnD, Have, WebDl, DockArt, TabFreeze, sameSong, SmartShuffle, Fill, Repair, DeleteLater, LyFree, Palette, Releases, YearView, Tidy, Identify, Taste, Downloads, PhoneRemote, PlayLog, Update, Scrobble, get Crate() { return Crate; } }; // handy from the dev console
+  window.cdshelf = { Blur, sampleColor, tinyBitmap, Replace, SlAuto, QuickGet, ArtFinder, knownColor, wantColor, slskFind, Missing, Tidy, compareTracks, Repair, toast, goArtist, Social, Share, bigImg, Buddies, ListSort, PlSide, SlskDl, SlskUser, Search, Slsk, Suggest, SlskTab, loadLibrary, renderSide, renderMain, Get, DlMark, DlNow, Spin, ArtistPage, Discover, Settings, Radio, LyFx, Stage, S, P, Q, Tabs, Hist, Repair, TorSetup, Lyr, Fsl, App, Tint, Theme, VGrid, AlbumSel, Grid, Layout, TlSel, Vol, TagEditor, TagPage, AutoTagger, Jobs, Gapless, ThumbRender, Spot, Slsk, SlskTab, SlskDl, SlskMenu, SlskUser, SlskBrowse, SlskChat, SlskLists, FolderPicker, Dlg, Settings, Imports, SlskBatch, SlskLink, SlAuto, QuickGet, LiveQ, Torr, Ytdl, VpnGuard, Discover, ArtistPage, Missing, Want, Ask, ArtNow, Place, MiniViz, Norm, LyFx, QuickGet, PlSide, Search, WebPl, Stream, Radio, Party, DnD, Have, WebDl, DockArt, TabFreeze, sameSong, SmartShuffle, Fill, Repair, DeleteLater, LyFree, Palette, Releases, YearView, Tidy, Identify, Taste, Downloads, PhoneRemote, PlayLog, Update, Scrobble, get Crate() { return Crate; } }; // handy from the dev console
 })();
 
 /* A music link dropped anywhere (from a browser, a chat…): the Search tab opens on it — what it is,

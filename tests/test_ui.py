@@ -75,6 +75,19 @@ async def main():
         if fid:
             await pa.evaluate(f"cdshelf.Buddies.openProfile('{fid}')"); await pa.wait_for_function("!!document.querySelector('.taste-pct, #frBody .sr-none')", timeout=30000)
             check("taste match on profile", await pa.evaluate("!!document.querySelector('.taste-pct')"))
+        # (v30) versions of a song aren't the same song; Tidy compares against the tracklist; delete and replace
+        dup = await pa.evaluate("""(() => { const T = cdshelf.Tidy, mk = (t, l) => ({ title: t, duration: l });
+          const w = (t) => cdshelf.Repair.key ? cdshelf.Repair.key(mk(t, 200)) : t;
+          return [w('Me Gusta') !== w('Me Gusta (Version Salsa)'), w('Song') === w('Song (Remastered 2011)'), w('Song') !== w('Song (Live)')]; })()""")
+        check("song versions aren't duplicates", all(dup), dup)
+        cmp = await pa.evaluate("""(() => { const S = cdshelf.S, a = S.albums.find((x) => x.tracks.length >= 3); if (!a) return null;
+          const ts = a.tracks.map((id) => S.tracks[id]); const rel = ts.map((t, i) => ({ title: t.title, no: i + 1 })).concat([{ title: 'Not Here At All', no: ts.length + 1 }]);
+          return cdshelf.compareTracks(a, rel).map((r) => r.st); })()""")
+        check("tidy compares with the tracklist", cmp and cmp.count("miss") == 1 and cmp.count("ok") >= 3, cmp)
+        await pa.evaluate("cdshelf.Tabs.switch(0)"); await pa.wait_for_timeout(400)
+        await pa.evaluate("cdshelf.Replace.open(cdshelf.S.albums[0])"); await pa.wait_for_timeout(800)
+        check("delete and replace dialog", await pa.evaluate("!!document.querySelector('.rp')"))
+        await pa.keyboard.press("Escape"); await pa.wait_for_timeout(300)
         check("no page errors", not errs, errs[:3])
         await b.close()
 asyncio.run(main())
