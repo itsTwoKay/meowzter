@@ -62,11 +62,12 @@ jobs:
         run: |
           mkdir -p smoke-lib smoke-data
           EXE=target/release/cdshelf; [ "$RUNNER_OS" = Windows ] && EXE=target/release/cdshelf.exe
-          CDSHELF_NO_TOOLS=1 CDSHELF_NO_UPNP=1 CDSHELF_DATA=smoke-data "$EXE" smoke-lib --port 7790 --no-open &
+          CDSHELF_NO_TOOLS=1 CDSHELF_NO_UPNP=1 CDSHELF_DATA=smoke-data "$EXE" smoke-lib --port 7790 --no-open & SMOKE=$!
           for i in $(seq 1 60); do curl -sf http://127.0.0.1:7790/api/library > lib.json && break; sleep 1; done
           grep -q albums lib.json
           curl -sf http://127.0.0.1:7790/ | grep -qi "meowzter"
           curl -sf http://127.0.0.1:7790/api/downloads > /dev/null
+          kill $SMOKE 2>/dev/null || true  # (v33) gone before the full tests, which look for a Meowzter on 7790
       - name: Full test suite (Linux)
         if: runner.os == 'Linux'
         run: |

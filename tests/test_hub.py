@@ -114,6 +114,9 @@ try:
             await pg.click("button[type=submit]"); await pg.wait_for_url("**/account", timeout=10000)
             await pg.wait_for_selector(".acct h1", timeout=10000)
             check("website: sign up lands on the account", "webby" in await pg.inner_text(".acct h1"), await pg.inner_text("main"))
+            # (any other Meowzter running on this machine's usual ports isn't the one under test)
+            import re as _re
+            await pg.route(_re.compile(r"http://127\.0\.0\.1:77[0-9][0-9]/api/hub/ping.*"), lambda r: r.abort())
             await pg.goto(HUB + "/open"); await pg.wait_for_selector("#pf", timeout=30000)
             check("website: says when Meowzter isn't running", "isn't running" in await pg.inner_text("main"))
             await pg.fill("#pf input", "7892"); await pg.click("#pf button")
