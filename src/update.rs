@@ -43,7 +43,11 @@ fn latest() -> Result<Value> {
 }
 /// Is there a newer build than this one?
 fn check() -> Result<Value> {
-    let v = latest()?;
+    // (v33) no release yet (a new repository), or GitHub not answering: nothing to offer, not an error
+    let v = match latest() {
+        Ok(v) => v,
+        Err(e) => return Ok(json!({ "current": VERSION, "tag": build_tag(), "latest": "", "available": false, "note": e.to_string() })),
+    };
     let tag = v["tag_name"].as_str().unwrap_or_default().to_string();
     let asset = v["assets"].as_array().and_then(|a| a.iter().find(|x| x["name"] == asset_name())).cloned();
     // builds made by hand have no tag: they're never offered an update over themselves unless asked
