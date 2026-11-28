@@ -354,7 +354,7 @@ const Update = {
     box.onclick = async (e) => {
       if (!e.target.closest('[data-upd]')) return;
       $('#updMsg', box).innerHTML = '<span class="spin-dot"></span> Downloading…';
-      try { const r = await api('/api/update/apply', { method: 'POST' }); $('#updMsg', box).textContent = `Updated to ${r.to}. Close and open Meowzter to finish.`; }
+      try { const r = await api('/api/update/apply', { method: 'POST' }); $('#updMsg', box).textContent = r.installer ? `Installing ${r.to}. Meowzter closes and opens again by itself.` : `Updated to ${r.to}. Close and open Meowzter to finish.`; }
       catch (er) { $('#updMsg', box).textContent = er.message; }
     };
   },
