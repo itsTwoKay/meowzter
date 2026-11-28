@@ -8,7 +8,18 @@ settings keys), so existing libraries, settings and friends carry over.
 
 ## Run it
 
-You need Rust (https://rustup.rs — on Windows also accept the Visual Studio
+**Windows, the easy way:** download `meowzter-setup-windows-x64.exe` from the
+[latest release](https://github.com/itsTwoKay/meowzter/releases/latest) and run it. Setup asks
+whether to install just for you (no admin rights, in your own Programs folder) or for everyone on
+the PC, where to put it, the Start menu folder, and whether to add a desktop shortcut, a
+"Meowzter in your browser" shortcut, open Meowzter when you sign in, and (for everyone) a firewall
+rule so friends can connect. Uninstall from Settings → Apps; it asks whether to keep your settings
+and library database (your music is never touched). Updates from inside the app run the new setup
+quietly with the same choices and reopen Meowzter. `cdshelf-windows-x64.zip` is the same app as a
+portable folder. Windows may warn that the setup program is from an unknown publisher (it isn't
+code-signed): *More info* → *Run anyway*.
+
+**From the source:** you need Rust (https://rustup.rs — on Windows also accept the Visual Studio
 C++ build tools it offers). Windows 10 and 11 already have WebView2.
 
 **Windows:** double-click `run-windows.bat`. The first time it builds
@@ -26,6 +37,9 @@ folders any time under Settings. Browser options: `--port 8000`, `--no-open`.
 The desktop app remembers its window size and position.
 
 ## What's in it
+
+**New in 0.34**
+- A Windows setup program (`meowzter-setup-windows-x64.exe`) with install options, a proper uninstaller, and the disc icon on the program files. The website's Windows download is now the setup program; the zip stays as the portable version.
 
 **New in 0.33**
 - Profiles: the picture sits in the banner, the #number shows on hover, and clicking the name copies it. Pick a page colour with a new colour picker. The page keeps its colour while songs change; an album opened from it wears the album's colours, then fades back. Right-click pinned albums, best-rated songs and a friend's albums to play them, download them from that friend (their own files), or use the usual download options. The picture and the now-playing bar no longer reload while you look at a profile, and a small cover sits beside what's playing.
@@ -293,7 +307,7 @@ Meowzter doesn't download from Spotify — that would mean getting around the co
 
 `tests/run_all.sh` runs everything: it builds Meowzter, the unit tests, makes small test libraries, starts a stand-in for the internet (`tests/mock.py`) and two copies of Meowzter that become friends, and runs the API tests and the browser tests (Playwright) against them. It needs ffmpeg and `pip install playwright && playwright install chromium`. `--release` tests the release build.
 
-`.github/workflows/build.yml` builds Windows, macOS and Linux on every push, runs the tests, starts each build once to check it answers, and keeps the builds; pushing a tag like `v26` publishes them as a GitHub release, which is where the built-in updater looks.
+`.github/workflows/build.yml` builds Windows, macOS and Linux on every push, runs the tests, starts each build once to check it answers, and keeps the builds; pushing a tag like `v26` publishes them as a GitHub release (with the Windows setup program, built by Inno Setup from `packaging/windows/meowzter.iss`), which is where the built-in updater looks.
 
 ## Where your data lives
 
