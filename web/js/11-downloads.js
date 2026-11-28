@@ -304,6 +304,7 @@ const QuickGet = {
     } else if (j.replace?.length) Hist.add('fail', `${j.title}: the new copy didn’t turn up`, 'The old one was kept');
     renderSide(); renderMain();
     if (!ids.length) { Hist.add('dl', j.title, 'Downloaded'); return; }
+    ArtFill.ids(ids); // (v33) the folder's cover inside every song (found online if the folder has none)
     const al = S.tracks[ids[0]]?.album_id;
     // the copy someone shared was short of songs: the rest come from the stream, into the same folder
     if (j.kind === 'album' && S.albumById.get(al)) Fill.album(S.albumById.get(al), j.w.want || undefined);
@@ -341,6 +342,15 @@ const QuickGet = {
       el.style.setProperty('--p', (Math.max(2, j.pct) / 100).toFixed(3));
       el.classList.toggle('fail', j.st === 'fail'); el.classList.toggle('finding', j.st === 'find');
       const n = el.querySelector('.ghost-note'); if (n) n.textContent = j.st === 'get' ? `${j.pct.toFixed(0)}% · ${j.note || ''}` : j.note || '';
+    }
+    // (v33) a missing song of the open album that's on its way: a ring with how far along it is
+    for (const r of document.querySelectorAll('.tl-row.missing')) {
+      const m = r._miss; if (!m) continue;
+      const j = this.jobs.find((x) => x.kind === 'song' && norm(x.w?.title || '') === norm(m.title) && norm(firstArtist(x.w?.artist || '')) === norm(firstArtist(m.artist)));
+      const g = r.querySelector('.tl-get'); if (!g || !j) continue;
+      const pct = Math.round(j.pct || 0);
+      const html = j.st === 'fail' ? icon('x') : j.st === 'done' ? icon('check') : `<span class="dl-ring${j.st === 'find' || !pct ? ' spin' : ''}" style="--p:${pct}"></span><small class="tl-pct">${j.st === 'find' ? '' : pct + '%'}</small>`;
+      if (g._h !== html) { g._h = html; g.innerHTML = html; r.classList.toggle('getting', j.st !== 'fail' && j.st !== 'done'); }
     }
   },
 };
@@ -398,5 +408,15 @@ const Replace = {
     try { await api('/api/slsk/download', { body: { user: p.r.user, files: p.files.map((f) => ({ filename: f.filename, size: f.size })) } }); }
     catch (e) { j.st = 'fail'; j.note = e.message; }
     SlskDl.watch(); QuickGet.redraw();
+  },
+};
+
+/* (v33) Downloaded songs get their cover inside them: the folder's picture, or one found for it. Then
+   the library looks again, so the covers show. */
+const ArtFill = {
+  ids(ids) { this.send({ ids }); },
+  paths(paths) { this.send({ paths }); },
+  send(body) {
+    api('/api/art/fill', { body }).then(() => { clearTimeout(this.t); this.t = setTimeout(async () => { await api('/api/rescan', { method: 'POST' }).catch(() => {}); pollScan(); }, 6000); }).catch(() => {});
   },
 };

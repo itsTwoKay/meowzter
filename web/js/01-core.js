@@ -12,7 +12,9 @@ const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const ESC_MAP = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ESC_MAP[c]);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
-const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+/* (v33) Meowzter's own "Less motion" setting (the system's is ignored: Windows' "Animation effects" off froze everything) */
+const lessMotion = () => document.documentElement.classList.contains('less-motion');
+try { if (localStorage.getItem('cdshelf.lessMotion') === 'true') document.documentElement.classList.add('less-motion'); } catch {}
 
 function h(tag, attrs = {}, ...kids) {
   const el = document.createElement(tag);
@@ -432,9 +434,10 @@ const Spot = {
     for (const x of keep) if (!S.albumById.has(x.id)) S.albumById.set(x.id, x);
   },
   /** Your own copy of a song from a Spotify playlist, if you have one: same artist and title. */
+  // (v33) versions stay apart: "Ahora Quien - Salsa Version" isn't your "Ahora Quien" (only remaster,
+  // explicit, feat. and other notes about the copy are left out)
   tkey(artist, title) {
-    const t = String(title || '').replace(/\s[-–]\s.*(remaster|version|edit|mix|mono|stereo|live).*$/i, '').replace(/[([][^)\]]*(feat|ft\.|with|remaster)[^)\]]*[)\]]/gi, '');
-    return norm(String(artist || '').split(/,|&| feat\.? | ft\.? | x /i)[0]) + '\u0000' + norm(t);
+    return norm(String(artist || '').split(/,|&| feat\.? | ft\.? | x /i)[0]) + '\u0000' + recWords(title).join(' ');
   },
   localIndex() {
     // built once per library load (songs that stream are added to S.tracks all the time and never count)
@@ -665,7 +668,7 @@ function renderSide() {
     local: sec('local', '', `<span>Playlists</span> <button id="newPl" aria-label="New playlist">+</button>`, local.map((x) => PlSide.item('local', x, cur('playlist', x.id))).join('') || '<p class="hint">Drag songs here.</p>'),
     spotify: sp.length ? sec('spotify', 'h-sp', `${icon('cloud')} <span>Spotify playlists</span>`, sp.map((x) => PlSide.item('spotify', x, cur('spplaylist', x.id))).join(''))
       : Spot.status?.connected && !Spot.status.playlist_access ? sec('spotify', 'h-sp', `${icon('cloud')} <span>Spotify playlists</span>`, '<p class="hint">Connect Spotify again for your playlists. <button class="linkish" data-sp-reconnect>Settings…</button></p>') : '',
-    imported: sec('imported', 'h-sp h-im', `${icon('popout')} <span>Streaming playlists</span> <button id="impPl" aria-label="Import a playlist">+</button>`, im.map((x) => PlSide.item('imported', x, cur('implaylist', x.id))).join('') || '<p class="hint"><button class="linkish" id="impPl2">Import a playlist…</button></p>'),
+    imported: sec('imported', 'h-sp h-im', `${icon('popout')} <span>Streaming playlists</span> <button id="impPl" aria-label="Import a playlist">+</button>`, im.map((x) => PlSide.item('imported', x, cur('implaylist', x.id))).join('')),
     shared: typeof Buddies !== 'undefined' ? Buddies.sideHtml(sec, cur) : '',
   };
   // Library and Smart lists are sections like the rest: drag their headings, fold them, and drag
@@ -919,8 +922,9 @@ const Tabs = {
   },
   /** The tab strip: Music, Tags and Search stay put at the left; every other tab follows, in the
       order you've dragged them, and a new one always goes at the far right. */
-  seq() { return ['t:' + this.list[0].id, 'tags', 'slsk', ...this.list.slice(1).map((t) => 't:' + t.id)]; },
-  fixed: 3,
+  // (v33) Tags is a button by History now, not a tab
+  seq() { return ['t:' + this.list[0].id, 'slsk', ...this.list.slice(1).map((t) => 't:' + t.id)]; },
+  fixed: 2,
   /** Put the tabs in a new order (from dragging one along the strip). */
   reorder(seq) {
     const cur = this.cur, byId = new Map(this.list.map((t) => ['t:' + t.id, t]));
@@ -960,6 +964,7 @@ const Tabs = {
     $('#tabsFixed').innerHTML = seq.slice(0, this.fixed).map(one).join('');
     $('#tabsBar').innerHTML = seq.slice(this.fixed).map(one).join('');
     $('#navBack').disabled = !this.cur.back.length; $('#navFwd').disabled = !this.cur.fwd.length;
+    $('#tagsBtn')?.setAttribute('aria-pressed', String(!!tags));
     if (!$('#tabsBar').classList.contains('frozen')) $('#tabsBar [aria-selected="true"]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
     TabScroll.sync();
   },
@@ -1263,14 +1268,30 @@ const Tint = {
     v['--st-live'] = this.fit(ah, as, 0.7, sbg, 7); v['--st-accent'] = this.fit(ah, as, 0.66, sbg, 6);
     return v;
   },
+  /* (v33) A profile's own colour: while a profile is open the page wears it, whatever's playing (an
+     album opened from there still wears the album's, and closing it glides back). */
+  pf: null,
+  profile(hex) {
+    hex = /^#[0-9a-f]{6}$/i.test(hex || '') ? hex.toLowerCase() : '';
+    if ((this.pf?.c || '') === hex) return;
+    if (!hex) { this.pf = null; return this.apply(); }
+    const n = parseInt(hex.slice(1), 16), r = (n >> 16) / 255, g = ((n >> 8) & 255) / 255, b = (n & 255) / 255;
+    const mx = Math.max(r, g, b), mn = Math.min(r, g, b), l = (mx + mn) / 2, d = mx - mn;
+    const s2 = d ? (l > 0.5 ? d / (2 - mx - mn) : d / (mx + mn)) : 0;
+    const h2 = !d ? 0 : mx === r ? ((g - b) / d + (g < b ? 6 : 0)) * 60 : mx === g ? ((b - r) / d + 2) * 60 : ((r - g) / d + 4) * 60;
+    this.pf = { c: hex, v: 2, hue: h2, sat: s2, lum: l, bh: h2, bs: Math.max(s2, 0.12), bl: l };
+    this.apply();
+  },
   apply() {
     // (v29) a separate window wears the main window's colours (sent with every change), not its own
     if (POP) return this.adopt(this.target, true);
-    const html = document.documentElement, root = html.style, a = this.on ? this.album() : null;
-    const k = a && knownColor(a);
+    const html = document.documentElement, root = html.style;
+    const usePf = this.pf && !(Stage.open && Stage.album);
+    const a = usePf ? null : this.on ? this.album() : null;
+    const k = usePf ? this.pf : a && knownColor(a);
     if (a && !k) { wantColor(a, () => this.apply()); return; } // keep the current colours until the new ones are known
-    const grey = k && (k.bs < 0.1 || (k.bl < 0.06 && k.bs < 0.3));
-    const key = !k || grey ? null : colorKey(a); // (a new cover is a new palette)
+    const grey = !usePf && k && (k.bs < 0.1 || (k.bl < 0.06 && k.bs < 0.3));
+    const key = usePf ? 'pf:' + this.pf.c : !k || grey ? null : colorKey(a); // (a new cover is a new palette)
     const tk = key && key + (Theme.dark ? ':d' : ':l');
     if (tk === this.key) return;
     this.key = tk;
@@ -1326,7 +1347,7 @@ const Tint = {
   glide(from, to, done) {
     cancelAnimationFrame(this.raf);
     const root = document.documentElement.style;
-    if (this.mode === 'vt' && document.startViewTransition && !matchMedia('(prefers-reduced-motion: reduce)').matches && !document.hidden) {
+    if (this.mode === 'vt' && document.startViewTransition && !lessMotion() && !document.hidden) {
       const set = () => { for (const [n, c] of Object.entries(to)) root.setProperty(n, this.css(c)); this.shown = done ? null : { ...to }; done?.(); };
       try { this.vt?.skipTransition?.(); } catch {}
       document.documentElement.classList.add('vt-tint');
@@ -1337,7 +1358,7 @@ const Tint = {
         return;
       } catch { document.documentElement.classList.remove('vt-tint'); }
     }
-    if (matchMedia('(prefers-reduced-motion: reduce)').matches || document.hidden) {
+    if (lessMotion() || document.hidden) {
       for (const [n, c] of Object.entries(to)) root.setProperty(n, this.css(c));
       this.shown = done ? null : { ...to }; done?.(); return;
     }
@@ -1348,12 +1369,14 @@ const Tint = {
     const a = {}, b = {};
     for (const n of names) { b[n] = this.lab(to[n]); a[n] = this.lab(from[n] || to[n]); }
     const t0 = performance.now();
+    this.heavy = document.getElementsByTagName('*').length > 4000;
     // every colour change restyles the page, so: every frame during the quick burst, then the slow
     // tail (where each step is a sliver of a change) about 14 times a second
     let lastT = 0;
     const step = (t) => {
       const dt = t - t0, e = this.curve(dt), fin = dt >= this.D;
-      if (!fin && dt > this.QUICK && t - lastT < 70) { this.raf = requestAnimationFrame(step); return; }
+      // (v33) a long page (a big playlist) restyles slowly: there, ~30 steps a second in the burst too
+      if (!fin && t - lastT < (dt > this.QUICK ? 80 : this.heavy ? 30 : 0)) { this.raf = requestAnimationFrame(step); return; }
       lastT = t;
       const shown = {};
       for (const n of names) { const x = a[n], y = b[n]; const c = fin ? to[n] : this.unlab([x[0] + (y[0] - x[0]) * e, x[1] + (y[1] - x[1]) * e, x[2] + (y[2] - x[2]) * e]); shown[n] = c; root.setProperty(n, this.css(c)); }
@@ -1418,6 +1441,7 @@ function renderMain(resetScroll) {
 }
 function renderMainInner(main) {
   Thumbs.reset();
+  if (S.source.kind !== 'friend') { Tint.profile(''); Buddies.pfRefresh = null; } // (v33) a profile's colour stays on its page
   if (S.source.kind === 'spplaylist') return renderSpPlaylist(main);
   if (S.source.kind === 'implaylist') return renderStreamPlaylist(main, Imports.get(S.source.id), true);
   if (S.source.kind === 'friend') return Buddies.renderFriend(main);
@@ -1757,7 +1781,7 @@ function renderGrid(main, head) { VGrid.build(main, head); }
    It measures where they are mid-glide, so quick steps (Ctrl + wheel) chain smoothly. */
 function flipTiles(change) {
   const main = $('#main');
-  if (!(S.view === 'grid' && VGrid.host?.isConnected) || matchMedia('(prefers-reduced-motion: reduce)').matches) return change();
+  if (!(S.view === 'grid' && VGrid.host?.isConnected) || lessMotion()) return change();
   const before = new Map();
   for (const t of $$('.tile[data-a]', main)) { const r = t.getBoundingClientRect(); if (r.width && r.bottom > -40 && r.top < innerHeight + 40) before.set(t.dataset.a, r); }
   change();
@@ -2241,6 +2265,7 @@ function renderStreamPlaylist(main, p, imported) {
         <p class="spl-meta">${[p.owner ? `by ${p.kind === 'album' || p.service === 'deezer' ? artistLinks(p.owner) : esc(p.owner)}` : '', `${p.tracks.length || p.total} songs`, ms ? fmtLong(ms / 1000) : '', `<b>${mine.length}</b> on this computer`].filter(Boolean).join(' · ')}</p>
         <div class="stage-actions"><button class="bubble pink" data-spl="play" ${rows.length ? '' : 'disabled'}>${icon('play')} Play</button><button class="bubble" data-spl="shuffle" ${rows.length ? '' : 'disabled'}>${icon('shuffle')} Shuffle</button>${missing && !(web && p.kind === 'album') ? `<button class="bubble" data-spl="getall">${icon('dl')} Download</button>` : ''}${p.url ? `<button class="bubble" data-spl="open">${icon('popout')} ${esc(svc.open)}</button>` : ''}${imported === true ? `<button class="bubble" data-spl="more" aria-label="More">•••</button>` : ''}${radio ? `<button class="bubble" data-spl="keep">${icon('plus')} Save as playlist</button>` : ''}${shared ? `${Buddies.me().on && P.current() ? `<button class="bubble" data-spl="host">${icon('peers')} Play together</button>` : ''}<button class="bubble" data-spl="mirror">${icon('cloud')} ${p.sp ? 'Update Spotify' : 'Keep on Spotify'}</button><button class="bubble" data-spl="shmore" aria-label="More">•••</button>` : ''}${web && p.kind !== 'album' ? `<button class="bubble" data-spl="save">${icon('plus')} Save to library</button>` : ''}${web && p.kind === 'album' ? `<button class="bubble" data-spl="getal">${icon('dl')} Download</button><button class="bubble" data-spl="almore" aria-label="More">•••</button>` : ''}</div></div></div>
     ${p.error ? `<p class="muted spl-note">${esc(p.error)}. It still opens in ${esc(svc.name)}.</p>` : ''}${p.note ? `<p class="muted spl-note">${esc(p.note)}</p>` : ''}
+    ${rows.length ? `<div class="art-row art-head" aria-hidden="true"><span class="n">#</span><span></span><span class="tt2">Title</span><span class="al">Album</span><span class="where"></span><span class="d">${icon('clock')}</span></div>` : ''}
     <div class="art-list" id="splList">${rows.map((r, i) => {
       const t = r.t, lt = r.id && S.tracks[r.id], al = lt && S.albumById.get(lt.album_id);
       const th = al && al.has_art ? coverUrl(al, true) : img(t.thumb);
@@ -2252,7 +2277,9 @@ function renderStreamPlaylist(main, p, imported) {
     }).join('')}</div>`;
   main.querySelector('.spl-head').onclick = (e) => {
     const b = e.target.closest('[data-spl]'), a = b?.dataset.spl;
-    if (a === 'play') P.playList(qids(), 0); else if (a === 'shuffle') P.playList(qids(), 0, true); else if (a === 'open' && p.url) window.open(p.url, '_blank', 'noopener');
+    // (v33) a radio whose first song is the one playing: it plays on, and the rest queues after it
+    if (a === 'play' && radio && P.current() && !P.audio.paused && sameRec(S.tracks[qids()[0]], P.current())) P.enqueueSoft(qids().slice(1), p.name);
+    else if (a === 'play') P.playList(qids(), 0); else if (a === 'shuffle') P.playList(qids(), 0, true); else if (a === 'open' && p.url) window.open(p.url, '_blank', 'noopener');
     else if (a === 'slsk') SlskBatch.open(batch);
     else if (a === 'getall') { rows.filter((r) => !r.id).forEach((r) => Get.it({ kind: 'song', ...r.t })); b.disabled = true; toast(`Getting ${rows.filter((r) => !r.id).length} songs`); }
     else if (a === 'keep') api('/api/import/text', { body: { name: p.name, text: p.tracks.map((t) => `${t.artist} - ${t.title}`).join('\n') } }).then((x) => { Imports.put(x); toast(`Saved “${x.name}”`), Hist.add('pl', `Saved “${x.name}”`, 'Playlist'); }).catch((er) => toast.err(er.message));
@@ -2301,7 +2328,8 @@ function renderStreamPlaylist(main, p, imported) {
     const r = rows[+row.dataset.i];
     if (r.id) { DnD.start(e, [r.id], r.t.title); return; }
     e.dataTransfer.setData('text/x-sptracks', JSON.stringify([{ artist: r.t.artist, title: r.t.title, uri: p.service === 'spotify' && r.t.id ? `spotify:track:${r.t.id}` : null }]));
-    e.dataTransfer.effectAllowed = 'copy';
+    e.dataTransfer.effectAllowed = 'copyMove';
+    DnD.ghost(e, r.t.title);
   };
   list.onkeydown = (e) => { const row = e.target.closest('.art-row'); if (row && (e.key === 'Enter' || e.key === ' ') && !e.target.closest('button')) { e.preventDefault(); act(row); } };
   list.oncontextmenu = (e) => {

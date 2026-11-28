@@ -201,6 +201,7 @@ const Settings = {
             <span>Layout</span><div class="btn-row" style="margin:0"><button class="bubble" data-s="layout">Edit layout…</button><button class="bubble ghost" data-s="layoutreset">Reset</button></div>
           </div>
           <label class="check"><input type="checkbox" id="tintIn" ${Tint.on ? 'checked' : ''}> Colour the app with the album that's playing</label>
+          <label class="check"><input type="checkbox" id="motionIn" ${lessMotion() ? 'checked' : ''}> Less motion</label>
           <p class="muted set-note">Album size: Ctrl + and Ctrl − (or Ctrl + mouse wheel) over the albums. Volume: + and −.</p>
 </section>
         <section class="set-sec" id="setShare"><h3>Sharing &amp; friends</h3>
@@ -262,6 +263,7 @@ const Settings = {
       if (e.target.id === 'sensIn') { LS.set('scrollSens', +e.target.value); if (Crate) Crate.sens = +e.target.value; }
       if (e.target.id === 'xfSet') { LS.set('xfade', +e.target.value); $('#xfOut', w).textContent = +e.target.value ? `${e.target.value} s` : 'Off'; }
       if (e.target.id === 'tintIn') Tint.set(e.target.checked);
+      if (e.target.id === 'motionIn') { LS.set('lessMotion', e.target.checked); document.documentElement.classList.toggle('less-motion', e.target.checked); }
       if (e.target.id === 'gaplessIn') { Gapless.on = e.target.checked; LS.set('gapless', Gapless.on); if (!Gapless.on) Gapless.cancel(); }
       if (e.target.id === 'trimIn') { Gapless.trim = e.target.checked; LS.set('trimMp3', Gapless.trim); Gapless.cancel(); }
       if (e.target.id === 'lyBlurIn') { LS.set('lyBlur', e.target.checked); Lyr.render(); }

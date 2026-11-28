@@ -23,7 +23,7 @@ export function webglOK() {
     return !!gl;
   } catch { return false; }
 }
-const reducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+const reducedMotion = () => document.documentElement.classList.contains('less-motion');
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
 /** Added light that also "paints" coverage in proportion to its brightness, so the transparent

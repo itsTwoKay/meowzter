@@ -48,6 +48,8 @@ const Hist = {
   },
 };
 $('#histBtn').onclick = () => Hist.toggle();
+// (v33) the tag editor, from its button by History
+$('#tagsBtn').onclick = () => { if (TagTab.on) { TagTab.hide(); renderMain(); } else TagTab.show(); };
 // the top bar's height, for things that sit just under it
 new ResizeObserver(([e]) => document.documentElement.style.setProperty('--tb-h', Math.round(e.target.getBoundingClientRect().height) + 'px')).observe($('.topbar'));
 
