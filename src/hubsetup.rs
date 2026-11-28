@@ -145,6 +145,10 @@ fn hide(c: &mut Command) -> &mut Command {
 fn key_path() -> PathBuf {
     key_dir().join("id_ed25519")
 }
+/// Who to sign in as: root on a server (a test signs in as whoever runs it).
+fn ssh_user() -> String {
+    if test_mode() { std::env::var("USER").ok().filter(|u| !u.is_empty()).unwrap_or_else(|| "root".into()) } else { "root".into() }
+}
 fn ssh_port() -> String {
     if test_mode() { "2222".into() } else { "22".into() }
 }
@@ -177,7 +181,7 @@ fn ssh_base(c: &mut Command) -> &mut Command {
         .arg(format!("UserKnownHostsFile=\"{}\"", kh.display().to_string().replace('\\', "/")))
 }
 fn ssh(ip: &str, cmd: &str) -> Result<String> {
-    let out = ssh_base(&mut Command::new("ssh")).args(["-p", &ssh_port()]).arg(format!("root@{ip}")).arg(cmd).output().map_err(|_| anyhow!("SSH isn't installed. On Windows: Settings → System → Optional features → OpenSSH Client."))?;
+    let out = ssh_base(&mut Command::new("ssh")).args(["-p", &ssh_port()]).arg(format!("{}@{ip}", ssh_user())).arg(cmd).output().map_err(|_| anyhow!("SSH isn't installed. On Windows: Settings → System → Optional features → OpenSSH Client."))?;
     let text = format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
     if out.status.success() { Ok(text) } else { Err(anyhow!("{}", last_lines(&text, 4))) }
 }
@@ -185,7 +189,7 @@ fn scp(ip: &str, files: &[PathBuf], to: &str) -> Result<()> {
     // run from the files' folder with bare names, so a Windows drive letter (C:) is never taken for a host
     let dir = files.first().and_then(|f| f.parent()).map(PathBuf::from).unwrap_or_default();
     let names: Vec<String> = files.iter().filter_map(|f| f.file_name().map(|n| n.to_string_lossy().into_owned())).collect();
-    let out = ssh_base(&mut Command::new("scp")).current_dir(&dir).args(["-P", &ssh_port()]).args(&names).arg(format!("root@{ip}:{to}")).output()?;
+    let out = ssh_base(&mut Command::new("scp")).current_dir(&dir).args(["-P", &ssh_port()]).args(&names).arg(format!("{}@{ip}:{to}", ssh_user())).output()?;
     if out.status.success() { Ok(()) } else { Err(anyhow!("Upload failed: {}", last_lines(&String::from_utf8_lossy(&out.stderr), 3))) }
 }
 fn last_lines(s: &str, n: usize) -> String {

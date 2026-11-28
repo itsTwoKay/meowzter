@@ -20,11 +20,20 @@ def api(base, path, body=None, method=None):
         except Exception: return {"HTTP": e.code}
 
 # ---- the SSH server (the "Droplet")
-sd = f"{T}/sshd"; os.makedirs(sd, exist_ok=True); os.makedirs("/run/sshd", exist_ok=True)
+sd = f"{T}/sshd"; os.makedirs(sd, exist_ok=True)
+try: os.makedirs("/run/sshd", exist_ok=True)
+except PermissionError: pass
 AUTH = f"{sd}/authorized_keys"; open(AUTH, "w").close(); os.chmod(AUTH, 0o600)
 subprocess.run(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f", f"{sd}/host_key"], check=True)
 open(f"{sd}/sshd_config", "w").write(f"Port 2222\nListenAddress 127.0.0.1\nHostKey {sd}/host_key\nAuthorizedKeysFile {AUTH}\nPermitRootLogin prohibit-password\nPasswordAuthentication no\nPidFile {sd}/pid\nStrictModes no\nUsePAM no\nSubsystem sftp /usr/lib/openssh/sftp-server\n")
 procs = [subprocess.Popen(["/usr/sbin/sshd", "-D", "-e", "-f", f"{sd}/sshd_config"], stdout=open(f"{sd}/log", "w"), stderr=subprocess.STDOUT)]
+# (a machine where a test SSH server can't start — some CI runners — skips this test)
+import socket
+for _ in range(25):
+    try: socket.create_connection(("127.0.0.1", 2222), timeout=0.5).close(); break
+    except OSError: time.sleep(0.2)
+else:
+    print("hubsetup: skipped (couldn't start a test SSH server here)"); procs[0].terminate(); raise SystemExit(0)
 
 # ---- the stand-in DigitalOcean
 DO = {"keys": [], "droplets": {}, "polls": 0, "created": [], "deleted": []}
