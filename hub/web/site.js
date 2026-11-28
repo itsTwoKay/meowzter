@@ -22,9 +22,10 @@ const next = () => new URLSearchParams(location.search).get('next') || '/account
 const safeNext = () => { const n = next(); return n.startsWith('/') && !n.startsWith('//') ? n : '/account'; };
 
 function nav() {
-  $('#nav').innerHTML = ME
+  const gh = CFG.repo ? `<a class="nav-gh" href="https://github.com/${esc(CFG.repo)}/releases/latest" rel="noopener">Download</a><a class="nav-gh" href="https://github.com/${esc(CFG.repo)}" rel="noopener" aria-label="Meowzter on GitHub">${ghIcon}</a>` : '';
+  $('#nav').innerHTML = gh + (ME
     ? `<a href="/open">Open Meowzter</a><a href="/account">${esc(ME.user.username)}</a>`
-    : `<a href="/login">Sign in</a><a class="solid" href="/signup">Create account</a>`;
+    : `<a href="/login">Sign in</a><a class="solid" href="/signup">Create account</a>`);
 }
 function status(el, msg, kind = '') { el.textContent = msg || ''; el.className = 'status' + (kind ? ' ' + kind : ''); }
 /** A form: its submit runs `fn`, shows what went wrong, and keeps the button from being pressed twice. */
@@ -46,29 +47,50 @@ const V = {};
 const OS = (() => { const u = navigator.userAgent; return /Windows/i.test(u) ? 'win' : /Mac OS X|Macintosh/i.test(u) ? 'mac' : /Linux|X11/i.test(u) ? 'linux' : 'win'; })();
 const BUILDS = { win: ['Windows', 'meowzter-setup-windows-x64.exe', 'Windows 10 and 11, 64-bit'], winzip: ['Windows (portable zip)', 'cdshelf-windows-x64.zip', 'No install'], mac: ['macOS', 'cdshelf-macos-arm64.zip', 'Apple silicon'], linux: ['Linux', 'cdshelf-linux-x64.zip', 'x86-64'] };
 const dlUrl = (k) => (CFG.repo ? `https://github.com/${CFG.repo}/releases/latest/download/${BUILDS[k][1]}` : CFG.download || '');
+const ghUrl = (path = '') => (CFG.repo ? `https://github.com/${CFG.repo}${path}` : '');
+const ghIcon = '<svg viewBox="0 0 16 16" width="18" height="18" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>';
+const FEATS = [
+  ['M4 5h16v14H4zM4 9h16', 'Your library, beautifully', 'Albums as covers, a crate to flip through, colours that follow the record you open. Everything stays on your computer.'],
+  ['M8 17V6l11-2v11M8 17a3 3 0 1 1-3-3 3 3 0 0 1 3 3zm11-2a3 3 0 1 1-3-3 3 3 0 0 1 3 3z', 'Lyrics that keep time', 'Synced lyrics, word by word, full screen over the album’s own colours. Save them into your files with one click.'],
+  ['M17 20v-2a4 4 0 0 0-4-4H7a4 4 0 0 0-4 4v2M10 10a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM21 20v-2a4 4 0 0 0-3-3.87M16 2.13a4 4 0 0 1 0 7.75', 'Friends by username', 'Add friends with a name, see what they’re playing, and play songs from each other’s libraries.'],
+  ['M3 20 8 4l6 12 4-6 3 10', 'Listening parties', 'Share one link and everyone hears the same song at the same moment, wherever they are.'],
+  ['M12 3v12m-5-5 5 5 5-5M5 21h14', 'Fills the gaps', 'Missing songs on an album, covers that never were, tags that are wrong: Meowzter finds them and fixes them.'],
+  ['M20 7h-9M14 17H5M17 20a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM7 10a3 3 0 1 0 0-6 3 3 0 0 0 0 6z', 'Made to be yours', 'Tabs, smart lists, an equalizer, a phone remote, scrobbling, light and dark. Free and open source.'],
+];
 V['/'] = async () => {
   const has = !!(CFG.repo || CFG.download);
   const others = Object.keys(BUILDS).filter((k) => k !== OS && !(OS !== 'win' && k === 'winzip'));
+  const dlBtns = (cls = '') => has ? `<a class="btn solid big ${cls}" href="${esc(dlUrl(OS))}" rel="noopener">${dlIcon}<span>Download for ${BUILDS[OS][0]}</span></a>${CFG.repo ? `<a class="btn ghost big" href="${esc(ghUrl('/releases/latest'))}" rel="noopener">${ghIcon}<span>Download from GitHub</span></a>` : ''}` : '';
+  document.body.classList.add('is-home');
   view.innerHTML = `
-  <section class="dl-hero">
-    <div class="dl-disc" aria-hidden="true"><div class="cd"></div></div>
-    <h1>Meowzter</h1>
-    <p class="dl-sub">Your music library, your friends, the same song at the same moment.</p>
-    ${has ? `<a class="btn solid dl-main" href="${esc(dlUrl(OS))}" rel="noopener">${dlIcon}<span>Download for ${BUILDS[OS][0]}</span></a>
-      <p class="dl-meta" id="dlMeta">${BUILDS[OS][2]}</p>
-      ${CFG.repo ? `<p class="dl-other">${others.map((k) => `<a href="${esc(dlUrl(k))}" rel="noopener">${BUILDS[k][0]}</a>`).join(' · ')} · <a href="https://github.com/${esc(CFG.repo)}/releases" rel="noopener">All versions</a> · <a href="https://github.com/${esc(CFG.repo)}" rel="noopener">Source</a></p>` : ''}`
-      : '<p class="dl-meta">Downloads aren’t set up on this Hub yet.</p>'}
-    <div class="actions dl-second"><a class="btn" href="/open">Already have it? Open Meowzter</a>${ME ? '' : '<a class="btn" href="/signup">Create account</a>'}</div>
+  <section class="h-hero">
+    <div class="h-glow" aria-hidden="true"><i></i><i></i><i></i></div>
+    <div class="h-copy">
+      <p class="h-kick">Free and open source · Windows · macOS · Linux</p>
+      <h1>Your music.<br>Your friends.<br><span>The same moment.</span></h1>
+      <p class="h-sub">Meowzter plays the music on your computer beautifully, fills in what’s missing, and lets you listen along with friends.</p>
+      <div class="actions h-dl">${dlBtns()}</div>
+      ${has ? `<p class="dl-meta" id="dlMeta">${BUILDS[OS][2]}</p>
+      ${CFG.repo ? `<p class="dl-other">Also for ${others.map((k) => `<a href="${esc(dlUrl(k))}" rel="noopener">${BUILDS[k][0]}</a>`).join(' · ')} · <a href="${esc(ghUrl('/releases'))}" rel="noopener">All versions</a></p>` : ''}` : '<p class="dl-meta">Downloads aren’t set up on this Hub yet.</p>'}
+    </div>
+    <figure class="h-shot"><div class="h-win"><span></span><span></span><span></span></div><img src="/img/grid.webp" width="1440" height="900" alt="Meowzter showing a library of album covers"></figure>
   </section>
-  <section class="dl-steps">
-    <div><b>1</b><span>${OS === 'win' ? 'Run the setup program. It needs no admin rights unless you install for everyone.' : 'Download and unzip it, then open the app inside.'}</span></div>
-    <div><b>2</b><span>Point it at your music folder. Everything stays on your computer.</span></div>
-    <div><b>3</b><span>Sign in under Settings → Account to find friends by username.</span></div>
+  <section class="h-feats">
+    ${FEATS.map(([d, t, x], i) => `<div class="h-feat" style="--i:${i}"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/></svg><b>${t}</b><span>${x}</span></div>`).join('')}
   </section>
-  <section class="features">
-    <div><b>Runs on your computer</b><span>Your library stays yours. Open it in its own window or right here in the browser.</span></div>
-    <div><b>Friends by username</b><span>No codes, no router settings. Requests reach them wherever they are.</span></div>
-    <div><b>Listen together</b><span>Share a party link. Everyone hears the same song at the same moment.</span></div>
+  <section class="h-pair">
+    <figure><img src="/img/album.webp" width="1440" height="900" alt="An album open in Meowzter" loading="lazy"><figcaption><b>Open a record.</b> The whole screen takes on its colours.</figcaption></figure>
+    <figure><img src="/img/lyrics.webp" width="1440" height="900" alt="Synced lyrics in Meowzter" loading="lazy"><figcaption><b>Sing along.</b> Lyrics fill in word by word, right on time.</figcaption></figure>
+  </section>
+  <section class="h-steps">
+    <div><b>1</b><span>${OS === 'win' ? 'Run the setup program. No admin rights needed unless you install for everyone.' : 'Download it, unzip it, and open the app inside.'}</span></div>
+    <div><b>2</b><span>Point it at your music folder. Nothing is uploaded anywhere.</span></div>
+    <div><b>3</b><span>${ME ? 'Sign in from the Meowzter menu → Friends → Account.' : '<a href="/signup">Create an account</a> and find your friends by username.'}</span></div>
+  </section>
+  <section class="h-end">
+    <h2>Give your music a nicer home.</h2>
+    <div class="actions">${dlBtns()}</div>
+    <p class="dl-other"><a href="/open">Already have it? Open Meowzter</a>${CFG.repo ? ` · <a href="${esc(ghUrl())}" rel="noopener">Source code</a> · <a href="${esc(ghUrl('/issues'))}" rel="noopener">Report a problem</a>` : ''}</p>
   </section>`;
   // the newest version, how big it is, and when it came out
   if (CFG.repo) {
@@ -249,6 +271,7 @@ V['/p'] = async (id) => {
 async function route() {
   const path = location.pathname.replace(/\/+$/, '') || '/';
   window.scrollTo(0, 0);
+  document.body.classList.remove('is-home');
   view.style.animation = 'none'; void view.offsetWidth; view.style.animation = '';
   if (path.startsWith('/p/')) return V['/p'](decodeURIComponent(path.slice(3)));
   (V[path] || V['/'])();

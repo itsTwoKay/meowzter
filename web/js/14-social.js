@@ -367,16 +367,22 @@ const Party = {
     const btn = $('#partyBtn'); if (btn) { btn.setAttribute('aria-pressed', on); btn.classList.toggle('on', on); }
     let bar = $('#partyBar');
     document.body.classList.toggle('in-party', on);
-    if (!on) { bar?.remove(); return; }
+    // (v35) it fades in, a light runs along it, the listeners arrive one by one; ending, it fades away
+    if (!on) { if (bar && !bar.classList.contains('out')) { bar.classList.remove('in'); bar.classList.add('out'); clearTimeout(bar._t); bar._t = setTimeout(() => { if (bar.classList.contains('out')) bar.remove(); }, 420); } return; }
+    if (bar?.classList.contains('out')) { clearTimeout(bar._t); bar.classList.remove('out'); bar.classList.add('in', 'settled'); }
     if (!bar) {
       bar = h('div', { id: 'partyBar', class: 'party-bar' }); $('#dock').before(bar);
+      requestAnimationFrame(() => requestAnimationFrame(() => bar.classList.add('in')));
+      bar._t = setTimeout(() => bar.classList.add('settled'), 1700); bar._seen = new Set();
       bar.addEventListener('click', (e) => { const a = e.target.closest('[data-pb]')?.dataset.pb; if (a === 'copy') Social.party(true); if (a === 'end') Social.endParty(); if (a === 'leave') Buddies.leave(); const m = e.target.closest('[data-pbm]'); if (m && m.dataset.pbm !== 'me') Buddies.openProfile(m.dataset.pbm); });
     }
     const ms = this.members(), host = ms.find((m) => m.host);
-    const sq = (m) => { const av = m.id === 'me' ? Buddies.pic('me', 'avatar', Buddies.profiles.get('me')) : Buddies.pic(m.id, 'avatar', Buddies.profiles.get(m.id)); return `<button class="pb-sq" data-pbm="${esc(m.id === Buddies.me().id ? 'me' : m.id)}" aria-label="${esc(m.name)}">${av ? `<img src="${av}" alt="">` : esc((m.name || '?').slice(0, 1).toUpperCase())}</button>`; };
+    const seen = bar._seen ||= new Set(), settled = bar.classList.contains('settled');
+    const sq = (m, i) => { const av = m.id === 'me' ? Buddies.pic('me', 'avatar', Buddies.profiles.get('me')) : Buddies.pic(m.id, 'avatar', Buddies.profiles.get(m.id)); const fresh = settled && !seen.has(m.id); return `<button class="pb-sq${fresh ? ' new' : ''}" style="--i:${i}" data-pbm="${esc(m.id === Buddies.me().id ? 'me' : m.id)}" aria-label="${esc(m.name)}">${av ? `<img src="${av}" alt="">` : esc((m.name || '?').slice(0, 1).toUpperCase())}</button>`; };
     const html = `<span class="pb-t">${Buddies.along ? `${esc(host?.name || 'A friend')}’s party` : 'Your listening party'}</span><span class="pb-n">${ms.length} listening</span><span class="pb-sqs">${ms.slice(0, 10).map(sq).join('')}${ms.length > 10 ? `<span class="pb-more">+${ms.length - 10}</span>` : ''}</span>
       ${Buddies.along ? '<span class="along-sync" id="alongSync"></span>' : ''}${this.hosting() ? `<button class="icon-btn pb-link" data-pb="copy" aria-label="Copy party link">${icon('link')}</button><button class="icon-btn pb-x" data-pb="end" aria-label="End the party">${icon('x')}</button>` : `<button class="icon-btn pb-x" data-pb="leave" aria-label="Leave the party">${icon('x')}</button>`}`;
     if (bar._html !== html) { bar._html = html; bar.innerHTML = html; } // (v33) only when it changed: no re-fetched pictures
+    for (const m of ms) seen.add(m.id);
   },
   click(e) {
     if (!this.on()) return Social.party(true).then(() => this.sync());

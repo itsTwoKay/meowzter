@@ -325,9 +325,9 @@ addEventListener('dragend', () => DnD.end());
 // =====================================================================
 const Viz = { on: false, setTrack() {}, toggle() {}, resize() {} };
 $('#miniViz').onclick = () => toggleEq(undefined, $('#miniViz'));
-/* The Meowzter name: back to the top of whatever you're looking at — or, from a playlist, back to your
-   albums the way you last had them. */
-$('.logo').addEventListener('click', () => {
+/* (v35) Back to the top of whatever you're looking at — or, from a playlist, back to your albums the way
+   you last had them. (Was the Meowzter name's click; now *Go home* in its menu.) */
+function goHome() {
   if (Stage.open) Stage.hide();
   if (SlskTab.on) { $('#slResults')?.scrollTo({ top: 0, behavior: 'smooth' }); return; }
   if (TagTab.on) { $('#tpList, .tp-list')?.scrollTo?.({ top: 0, behavior: 'smooth' }); return; }
@@ -335,7 +335,7 @@ $('.logo').addEventListener('click', () => {
   if (S.source.kind !== 'library') { Tabs.go({ source: { kind: 'library' }, view: Tabs.cur.libView || 'grid' }); return; }
   if (S.view === 'crate' && Crate) { Crate.goRow(0, 0.6); Crate.go?.(0); return; }
   $('#main').scrollTo({ top: 0, behavior: 'smooth' });
-});
+}
 /* A little live spectrum in the player bar, beside the song, in the text colour so it always shows.
    Click it for the equalizer. It only draws while something is playing. */
 const MiniViz = {

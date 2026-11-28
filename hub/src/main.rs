@@ -97,7 +97,12 @@ async fn main() {
         secure_cookie: public_url.starts_with("https://"),
         public_url,
         download_url: std::env::var("HUB_DOWNLOAD_URL").unwrap_or_default(),
-        repo: std::env::var("HUB_GITHUB_REPO").unwrap_or_default().trim().trim_start_matches("https://github.com/").trim_end_matches('/').to_string(),
+        repo: {
+            // (v35) Meowzter's own repository unless this Hub names another ("none" for no download links)
+            let r = std::env::var("HUB_GITHUB_REPO").unwrap_or_else(|_| "itsTwoKay/meowzter".into());
+            let r = r.trim().trim_start_matches("https://github.com/").trim_end_matches('/');
+            if r == "none" { String::new() } else if r.is_empty() { "itsTwoKay/meowzter".into() } else { r.to_string() }
+        },
         trust_proxy: std::env::var("HUB_TRUST_PROXY").is_ok_and(|v| v == "1"),
     };
     let conn = db::open(&dir).expect("open the database");
