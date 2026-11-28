@@ -2,6 +2,8 @@
 //! checked once a day; *Update* downloads the one for this computer, swaps the program file in place
 //! (the running copy keeps going), and the next start is the new version. The repository is baked in
 //! when GitHub builds it (CDSHELF_UPDATE_REPO), or set in Settings for builds made by hand.
+//! (v34) A copy put there by the Windows setup program updates by running the new setup program
+//! quietly instead: it keeps the choices made at install, and opens Meowzter again when it's done.
 
 use crate::db;
 use anyhow::{anyhow, Result};
@@ -23,8 +25,15 @@ fn repo() -> String {
     }
     option_env!("CDSHELF_UPDATE_REPO").unwrap_or("").to_string()
 }
+const SETUP: &str = "meowzter-setup-windows-x64.exe";
+/// Put there by the setup program (which leaves its uninstaller beside the app)?
+fn installed() -> bool {
+    cfg!(windows) && std::env::current_exe().ok().and_then(|e| e.parent().map(|d| d.join("unins000.exe").exists())).unwrap_or(false)
+}
 fn asset_name() -> &'static str {
-    if cfg!(windows) {
+    if installed() {
+        SETUP
+    } else if cfg!(windows) {
         "cdshelf-windows-x64.zip"
     } else if cfg!(target_os = "macos") {
         "cdshelf-macos-arm64.zip"
@@ -60,6 +69,9 @@ fn apply() -> Result<Value> {
     let url = asset["browser_download_url"].as_str().ok_or_else(|| anyhow!("No download link"))?;
     let mut r = ureq::get(url).header("User-Agent", "CDShelf").call()?;
     let bytes = r.body_mut().with_config().limit(400 * 1024 * 1024).read_to_vec()?;
+    if installed() {
+        return run_setup(&bytes, &v);
+    }
     let mut z = zip::ZipArchive::new(std::io::Cursor::new(bytes))?;
     let me = std::env::current_exe()?;
     let dir = me.parent().ok_or_else(|| anyhow!("Can't tell where Meowzter is"))?.to_path_buf();
@@ -99,6 +111,24 @@ fn apply() -> Result<Value> {
         return Err(anyhow!("The download didn't have Meowzter in it"));
     }
     Ok(json!({ "updated": done, "to": v["tag_name"] }))
+}
+/// (v34) The new setup program, run quietly: it closes Meowzter, puts the new version in, and opens it
+/// again (/relaunch=1). One that installed for everyone asks Windows for permission first.
+fn run_setup(bytes: &[u8], v: &Value) -> Result<Value> {
+    if bytes.len() < 1024 || &bytes[..2] != b"MZ" {
+        return Err(anyhow!("The download wasn't a setup program"));
+    }
+    let path = std::env::temp_dir().join(format!("meowzter-setup-{}.exe", v["tag_name"].as_str().unwrap_or("new").chars().filter(|c| c.is_ascii_alphanumeric() || *c == '.').collect::<String>()));
+    std::fs::write(&path, bytes)?;
+    let mut cmd = std::process::Command::new(&path);
+    cmd.args(["/SILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/CLOSEAPPLICATIONS", "/SP-", "/relaunch=1"]);
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        cmd.creation_flags(0x0000_0008 | 0x0000_0200); // detached, its own process group: it outlives us
+    }
+    cmd.spawn().map_err(|e| anyhow!("Couldn't start the setup program: {e}"))?;
+    Ok(json!({ "updated": ["Meowzter"], "to": v["tag_name"], "installer": true }))
 }
 async fn blocking(f: fn() -> Result<Value>) -> Response {
     match tokio::task::spawn_blocking(f).await {

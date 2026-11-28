@@ -44,11 +44,11 @@ const V = {};
 /* (v33) The home page is the download page: the build for this computer up front (from the newest
    release on GitHub), the others beside it, and what Meowzter is underneath. */
 const OS = (() => { const u = navigator.userAgent; return /Windows/i.test(u) ? 'win' : /Mac OS X|Macintosh/i.test(u) ? 'mac' : /Linux|X11/i.test(u) ? 'linux' : 'win'; })();
-const BUILDS = { win: ['Windows', 'cdshelf-windows-x64.zip', 'Windows 10 and 11, 64-bit'], mac: ['macOS', 'cdshelf-macos-arm64.zip', 'Apple silicon'], linux: ['Linux', 'cdshelf-linux-x64.zip', 'x86-64'] };
+const BUILDS = { win: ['Windows', 'meowzter-setup-windows-x64.exe', 'Windows 10 and 11, 64-bit'], winzip: ['Windows (portable zip)', 'cdshelf-windows-x64.zip', 'No install'], mac: ['macOS', 'cdshelf-macos-arm64.zip', 'Apple silicon'], linux: ['Linux', 'cdshelf-linux-x64.zip', 'x86-64'] };
 const dlUrl = (k) => (CFG.repo ? `https://github.com/${CFG.repo}/releases/latest/download/${BUILDS[k][1]}` : CFG.download || '');
 V['/'] = async () => {
   const has = !!(CFG.repo || CFG.download);
-  const others = Object.keys(BUILDS).filter((k) => k !== OS);
+  const others = Object.keys(BUILDS).filter((k) => k !== OS && !(OS !== 'win' && k === 'winzip'));
   view.innerHTML = `
   <section class="dl-hero">
     <div class="dl-disc" aria-hidden="true"><div class="cd"></div></div>
@@ -61,7 +61,7 @@ V['/'] = async () => {
     <div class="actions dl-second"><a class="btn" href="/open">Already have it? Open Meowzter</a>${ME ? '' : '<a class="btn" href="/signup">Create account</a>'}</div>
   </section>
   <section class="dl-steps">
-    <div><b>1</b><span>Download and unzip it, then open the app inside.</span></div>
+    <div><b>1</b><span>${OS === 'win' ? 'Run the setup program. It needs no admin rights unless you install for everyone.' : 'Download and unzip it, then open the app inside.'}</span></div>
     <div><b>2</b><span>Point it at your music folder. Everything stays on your computer.</span></div>
     <div><b>3</b><span>Sign in under Settings → Account to find friends by username.</span></div>
   </section>

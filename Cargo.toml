@@ -1,6 +1,6 @@
 [package]
 name = "cdshelf"
-version = "0.33.0"
+version = "0.34.0"
 edition = "2024"
 default-run = "cdshelf"
 
@@ -78,3 +78,7 @@ windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Graphic
 
 [workspace]
 members = [".", "hub"]
+
+# (v34) the icon and name on the Windows .exe files
+[build-dependencies]
+winresource = "0.1"
