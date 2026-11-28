@@ -442,9 +442,10 @@ body:not(.playing) .eqbars i { animation-play-state: paused; }
   .songs .c-album, .songs .c-year, .songs .c-genre, .songs .c-rating, .songs .c-plays, .songs .c-fmt { display: none; }
   .grid { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
 }
-@media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
-}
+/* (v33) "Less motion" is Meowzter's own setting (Settings → Look), not the system's: Windows' "Animation
+   effects" being off froze every spinner and made colours jump. */
+html.less-motion *, html.less-motion *::before, html.less-motion *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
+html.less-motion .spin, html.less-motion .spin-dot, html.less-motion .ring-spin, html.less-motion .dl-ring.busy { animation-duration: .8s !important; animation-iteration-count: infinite !important; }
 
 
 /* =========================================================
@@ -793,7 +794,7 @@ body.q-docked .stage .stage-info { width: min(36%, 480px); }
   33% { transform: translate(-9%, -3%); } 44% { transform: translate(3%, 8%); } 55% { transform: translate(-4%, 6%); }
   66% { transform: translate(8%, 2%); } 77% { transform: translate(-2%, -8%); } 88% { transform: translate(6%, 5%); } 100% { transform: translate(0, 0); }
 }
-@media (prefers-reduced-motion: reduce) { .sbg-art, .sbg-haze, .sbg-grain { animation: none; } }
+html.less-motion .sbg-art, html.less-motion .sbg-haze, html.less-motion .sbg-grain { animation: none; }
 
 /* ---------- the view header rides along as you scroll; bars share the page colour ---------- */
 .view-title {
@@ -880,7 +881,7 @@ body { background: var(--bg); }
 .modal-wrap { bottom: var(--dock-h); }
 body.q-peek .qpanel, .q-edge { bottom: var(--dock-h) !important; }
 .toast { z-index: 1000; bottom: calc(var(--dock-h) + 22px); }
-.menu { z-index: 1000; }
+.menu { z-index: 100000; } /* (v33) menus above everything: search suggestions, popups, dialogs */
 .pop { z-index: 950; }
 
 /* now playing: square art like Spotify, with the disc peeking when it plays */
@@ -1048,9 +1049,7 @@ body.is-fullscreen .fsl-head { padding-top: 30px; }
 .tile-badge { transition: opacity .3s, transform .35s cubic-bezier(.2,.9,.25,1.3); }
 @starting-style { .tile-badge { opacity: 0; transform: translateY(4px) scale(.9); } }
 .crate-caption b, .crate-caption span { transition: color .4s; }
-@media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; }
-}
+
 
 /* settings bits */
 .check { display: flex; gap: 8px; align-items: center; margin-top: 12px; font-size: 13.5px; }
@@ -1506,7 +1505,7 @@ input[type="radio"] { accent-color: var(--accent); }
 .menu button:hover .mk, .menu button:focus-visible .mk, .menu button.open .mk { color: var(--acc-pale); }
 .menu button.has-sub.open { border-color: var(--sel-b); background: linear-gradient(var(--sel-1), var(--sel-2)) !important; color: #fff; }
 .menu button[disabled] { opacity: .45; }
-.menu.submenu { z-index: 1001; min-width: 200px; }
+.menu.submenu { z-index: 100001; min-width: 200px; }
 
 /* ---------- songs with covers ---------- */
 .songs.art .songs-head, .songs.art .song { grid-template-columns: 40px 30px minmax(200px, 2.6fr) 0 minmax(120px, 1.5fr) 50px minmax(70px, .8fr) 52px 88px 44px 54px; }
@@ -3164,7 +3163,7 @@ body.stage-open .dock .play-orb { background: #fff; color: #0b0b0d; }
 body.fsl-open .fsl-body .ly-resync { bottom: calc(var(--dock-b, 0px) + 26px); z-index: 860; }
 /* v30: the picture on the right of the profile; name, status and the rest keep the whole left side */
 .pf-head { flex-direction: row-reverse; justify-content: space-between; padding: 0 24px 0 8px; }
-.pf-head .pf-id { flex: 1; }
+.pf-head .pf-id { flex: 1; padding-top: 0; }
 /* v30: the playing bars follow the sound (set from the player), not a looped animation */
 .wave i { animation: none !important; transform: scaleY(.2); will-change: transform; }
 /* v30: the queue's left-edge strip is gone; the edge is an invisible drop zone while songs are dragged */
@@ -3227,3 +3226,62 @@ body.autoscrolling, body.autoscrolling * { cursor: ns-resize !important; user-se
 .hs-mark { display: inline-flex; width: 16px; height: 16px; align-items: center; }
 .hs-mark svg.i { width: 15px; height: 15px; }
 .hs-srv { display: flex; gap: 14px; align-items: center; margin-top: 10px; font-size: 13px; }
+
+/* (v33) column names over a playlist's songs */
+.art-row.art-head { height: 34px; border-bottom: 1px solid var(--line); color: var(--text-3); font-size: 12px; letter-spacing: .04em; text-transform: uppercase; position: sticky; top: 0; z-index: 3; background: var(--bg); cursor: default; content-visibility: visible; }
+.art-row.art-head:hover { background: var(--bg); }
+.art-row.art-head .i { width: 14px; height: 14px; }
+.art-row.art-head .d { display: flex; justify-content: flex-end; }
+
+/* (v33) the friends panel is as tall as its list; a conversation gets the full height */
+.social { bottom: auto; max-height: calc(100vh - 56px - var(--dock-h, 82px) - 12px); }
+.social.chatting { bottom: var(--dock-h); max-height: none; }
+.social .so-list { flex: 0 1 auto; }
+.so-you { border-bottom: 1px solid var(--line); }
+.so-youtag { font-size: 11px; font-weight: 500; color: var(--text-3); text-transform: uppercase; letter-spacing: .05em; margin-left: 4px; }
+
+/* (v33) the profile page */
+.pf-banner .pf-av { position: absolute; right: 28px; bottom: 22px; z-index: 2; margin: 0; width: 132px; height: 132px; }
+.pf-head { flex-direction: row !important; padding: 0 28px 0 8px !important; margin-top: 18px !important; }
+.pf-head .pf-id { flex: 1; padding-top: 0; }
+.pf-name { cursor: pointer; display: inline-flex; align-items: baseline; gap: 0; position: relative; }
+.pf-name .utag { opacity: 0; transition: opacity .18s cubic-bezier(.16, 1, .3, 1); }
+.pf-name:hover .utag, .pf-name:focus-visible .utag { opacity: 1; }
+.pf-copied { font-size: 13px; font-weight: 500; color: var(--text-3); margin-left: 12px; }
+.pf-now-t { display: flex; align-items: center; gap: 10px; }
+.pf-now-art { width: 34px; height: 34px; padding: 0; border: 0; background: var(--fill); flex: none; cursor: pointer; overflow: hidden; }
+.pf-now-art img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.pf-now-art:hover img { filter: brightness(1.12); }
+
+/* (v33) the colour picker */
+.cpk { display: grid; grid-template-columns: 180px 1fr; gap: 14px; align-items: start; }
+.cpk-sv { position: relative; height: 140px; cursor: crosshair; touch-action: none;
+  background: linear-gradient(to top, #000, transparent), linear-gradient(to right, #fff, hsl(var(--h, 260) 100% 50%)); }
+.cpk-dot { position: absolute; width: 14px; height: 14px; margin: -7px 0 0 -7px; border: 2px solid #fff; box-shadow: 0 0 0 1px rgba(0,0,0,.45); pointer-events: none; }
+.cpk-side { display: grid; gap: 12px; }
+.cpk-hue { position: relative; height: 14px; cursor: ew-resize; touch-action: none;
+  background: linear-gradient(to right, #f00, #ff0, #0f0, #0ff, #00f, #f0f, #f00); }
+.cpk-hdot { position: absolute; top: -3px; bottom: -3px; width: 6px; margin-left: -3px; background: #fff; box-shadow: 0 0 0 1px rgba(0,0,0,.45); pointer-events: none; }
+.cpk-sw { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; }
+.cpk-sw button { aspect-ratio: 1; border: 0; padding: 0; background: var(--c); cursor: pointer; outline-offset: 2px; }
+.cpk-sw button.on { outline: 2px solid var(--text); }
+.cpk-sw .cpk-none { background: repeating-linear-gradient(45deg, var(--fill) 0 4px, var(--fill-2) 4px 8px); }
+.cpk-row { display: flex; gap: 8px; align-items: center; }
+.cpk-prev { width: 34px; height: 34px; flex: none; box-shadow: inset 0 0 0 1px var(--line); }
+.cpk-prev.none { background: repeating-linear-gradient(45deg, var(--fill) 0 4px, var(--fill-2) 4px 8px) !important; }
+.cpk-hex { flex: 1; font-variant-numeric: tabular-nums; text-transform: lowercase; }
+
+/* (v33) a ring that fills with a download's progress (--p: 0–100); spinning while it's not known yet */
+.dl-ring { position: relative; width: 14px; height: 14px; flex: none; display: inline-block; border-radius: 50%; vertical-align: -2px; margin-right: 6px;
+  background: conic-gradient(var(--accent) calc(var(--p, 0) * 1%), color-mix(in srgb, var(--text-3) 35%, transparent) 0);
+  -webkit-mask: radial-gradient(circle, transparent 4.2px, #000 4.7px); mask: radial-gradient(circle, transparent 4.2px, #000 4.7px); }
+.dl-ring.spin { background: conic-gradient(var(--accent) 0 28%, color-mix(in srgb, var(--text-3) 35%, transparent) 0); animation: spin .8s linear infinite; }
+.fs-pill { display: inline-flex; align-items: center; gap: 2px; max-width: 280px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tl-row.missing .tl-get { display: inline-flex; align-items: center; gap: 4px; }
+.tl-row.missing .tl-pct { font-size: 11px; color: var(--text-3); font-variant-numeric: tabular-nums; min-width: 28px; }
+.pf-form { padding: 14px 24px 20px; display: grid; gap: 10px; }
+.cpk { max-width: 470px; grid-template-columns: 170px 1fr; }
+.cpk-sv { height: 120px; }
+.cpk-sw { grid-template-columns: repeat(7, 28px); gap: 6px; }
+.cpk-prev { width: 28px; height: 28px; }
+.cpk-hex { max-width: 120px; }

@@ -70,7 +70,8 @@ Settings live in `/etc/meowzter-hub.env`. After editing it, run `systemctl resta
 | Setting | What it's for |
 |---|---|
 | `HUB_PUBLIC_URL` | The site's address, used in emails and party links |
-| `HUB_DOWNLOAD_URL` | Where the website's Download button goes (leave empty to hide the button) |
+| `HUB_GITHUB_REPO` | `owner/repo` on GitHub: the home page becomes a download page for its newest release (Windows, macOS, Linux). Set automatically when the Hub is installed or updated from a Meowzter built by that repository's workflow |
+| `HUB_DOWNLOAD_URL` | One download link instead of GitHub releases (leave both empty to hide downloads) |
 | `RESEND_API_KEY`, `HUB_MAIL_FROM` | Email for password resets and address confirmation. `HUB_MAIL_FROM` must be an address on a domain you've verified in Resend, e.g. `Meowzter <hub@yourdomain.com>` |
 
 **Updating:** copy the new binary over, then run `sudo bash update.sh`.

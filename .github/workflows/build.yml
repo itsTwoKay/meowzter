@@ -10,7 +10,22 @@ on:
   workflow_dispatch:
 
 jobs:
+  # (v33) Meowzter Hub for Linux servers, built first: it goes inside every app build (Settings →
+  # Account → Run your own Hub uploads it to your server) and into the release
+  hub:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo build --release -p meowzter-hub && mkdir -p hubout && cp target/release/meowzter-hub hubout/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: meowzter-hub
+          path: hubout/meowzter-hub
+
   build:
+    needs: hub
     strategy:
       fail-fast: false
       matrix:
@@ -27,6 +42,10 @@ jobs:
       CDSHELF_BUILD_TAG: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || '' }}
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: meowzter-hub
+          path: hub/bin
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
       - name: Linux packages for the desktop window
@@ -68,7 +87,7 @@ jobs:
 
   release:
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: build
+    needs: [hub, build]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -77,6 +96,10 @@ jobs:
         with:
           path: assets
           merge-multiple: true
+      - name: The Hub as a release file of its own
+        run: cp assets/meowzter-hub assets/meowzter-hub-linux-x64 2>/dev/null || true
       - uses: softprops/action-gh-release@v2
         with:
-          files: assets/*.zip
+          files: |
+            assets/*.zip
+            assets/meowzter-hub-linux-x64

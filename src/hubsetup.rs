@@ -229,8 +229,13 @@ fn install_cmd(host: &str) -> String {
         // pretend: run the Hub straight away on a local port instead of installing it as a service
         format!("cd {dir}; pkill -x hub-run; cp meowzter-hub hub-run.new && mv -f hub-run.new hub-run; sleep 0.3; (HUB_ADDR=127.0.0.1:7802 HUB_DATA={dir}/data HUB_PUBLIC_URL=http://{host}:7802 setsid {dir}/hub-run > {dir}/hub.log 2>&1 < /dev/null &); sleep 1; echo installed")
     } else {
-        format!("cd {dir} && DEBIAN_FRONTEND=noninteractive bash install.sh {host} 2>&1 | tail -n 30")
+        format!("cd {dir} && DEBIAN_FRONTEND=noninteractive bash install.sh {host} {} 2>&1 | tail -n 30", repo())
     }
+}
+/// (v33) The GitHub repository this build came from (its releases are what the Hub's download page offers).
+fn repo() -> String {
+    let r = option_env!("CDSHELF_UPDATE_REPO").unwrap_or("");
+    if r.chars().all(|c| c.is_ascii_alphanumeric() || "-_./".contains(c)) { r.to_string() } else { String::new() }
 }
 fn site(host: &str) -> String {
     if test_mode() { format!("http://{host}:7802") } else { format!("https://{host}") }
@@ -400,7 +405,7 @@ fn update() -> Result<String> {
     wait_ssh(&ip, 60)?;
     step(1, "");
     upload(&ip)?;
-    let cmd = if test_mode() { install_cmd(&host) } else { format!("cd {} && bash update.sh", remote_dir()) };
+    let cmd = if test_mode() { install_cmd(&host) } else { format!("cd {} && bash update.sh {}", remote_dir(), repo()) };
     ssh(&ip, &cmd)?;
     step(2, "");
     wait_https(&host, 60)?;

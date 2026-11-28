@@ -115,14 +115,20 @@ const Social = {
     if (this.chat) return this.renderChat();
     const me = this.me(), mp = Buddies.profiles.get('me'), av = Buddies.pic('me', 'avatar', mp);
     const people = this.people();
-    p.innerHTML = `<header class="so-head"><button class="so-me" data-so="me">${this.avatar(av, me.name, this.status())}<span class="so-t"><b>${userTag(me.name, me.tag)}</b><small>${STATUS[this.status()] || ''}</small></span></button><button class="icon-btn" data-so="status" aria-label="Status">${icon('down')}</button><button class="icon-btn" data-so="close" aria-label="Close">${icon('x')}</button></header>
+    p.innerHTML = `<header class="so-head"><button class="so-me" data-so="me">${this.avatar(av, me.name, this.status())}<span class="so-t"><b>${userTag(me.name, me.tag)}</b><small>${STATUS[this.status()] || ''}</small></span></button><button class="icon-btn" data-so="status" aria-label="Status">${icon('down')}</button><button class="icon-btn" data-so="add" aria-label="Add a friend">${icon('plus')}</button><button class="icon-btn" data-so="close" aria-label="Close">${icon('x')}</button></header>
       ${(() => { const rs = (Buddies.st?.reactions || []).filter((r) => Date.now() / 1000 - r.at < 86400 * 2).slice(0, 4); return rs.length ? `<div class="so-reacts">${rs.map((r) => `<div class="so-react">${icon(r.kind)}<span><b>${esc(r.name)}</b> on ${esc(r.title)}</span><time>${Hist.ago(r.at * 1000)}</time></div>`).join('')}</div>` : ''; })()}
       ${(Buddies.st?.requests || []).length ? `<div class="so-reqs"><h4>Friend requests</h4>${Buddies.st.requests.map((r) => `<div class="so-req">${this.avatar('', r.name, '')}<span class="so-t"><b>${userTag(r.name, r.tag)}</b><small>${r.via === 'slsk' ? `Soulseek: ${esc(r.user || '')}` : 'Wants to be friends'}</small></span><button class="bubble small pink" data-req-ok="${esc(r.id)}">Accept</button><button class="icon-btn" data-req-no="${esc(r.id)}" aria-label="Decline">${icon('x')}</button></div>`).join('')}</div>` : ''}
       <div class="so-party">${me.party ? `<button class="bubble" data-so="partyend">End party</button><button class="icon-btn so-link on" data-so="partycopy" aria-label="Copy party link">${icon('link')}</button>` : `<button class="bubble pink" data-so="party">Start a listening party</button>`}<form class="so-join" data-so-form="join"><input class="field" placeholder="Paste a party link to join" aria-label="Party link"></form></div>
-      <div class="so-list">${people.length ? people.map((x, i) => `<button class="so-row" data-so-i="${i}">${this.avatar(x.kind === 'friend' ? Buddies.pic(x.id, 'avatar', Buddies.profiles.get(x.id)) : '', x.name, x.kind === 'friend' ? x.status : '')}<span class="so-t"><b>${userTag(x.name, x.tag)}</b><small>${x.kind === 'slsk' ? 'Soulseek' : x.status === 'offline' ? 'Offline' : x.now?.title ? `${x.now.playing ? '♪ ' : ''}${esc(x.now.title)} — ${esc(x.now.artist)}` : STATUS[x.status] || ''}</small></span>${x.unread ? `<b class="so-n">${x.unread}</b>` : ''}</button>`).join('') : `<p class="muted so-empty">No one yet. <button class="linkish" data-so="add">Add a friend…</button></p>`}</div>
-      <footer class="so-foot"><button class="bubble ghost" data-so="add">${icon('plus')} Add a friend</button></footer>`;
+      <div class="so-list">${this.meRow()}${people.length ? people.map((x, i) => `<button class="so-row" data-so-i="${i}">${this.avatar(x.kind === 'friend' ? Buddies.pic(x.id, 'avatar', Buddies.profiles.get(x.id)) : '', x.name, x.kind === 'friend' ? x.status : '')}<span class="so-t"><b>${userTag(x.name, x.tag)}</b><small>${x.kind === 'slsk' ? 'Soulseek' : x.status === 'offline' ? 'Offline' : x.now?.title ? `${x.now.playing ? '♪ ' : ''}${esc(x.now.title)} — ${esc(x.now.artist)}` : STATUS[x.status] || ''}</small></span>${x.unread ? `<b class="so-n">${x.unread}</b>` : ''}</button>`).join('') : ''}</div>`;
+    p.classList.remove('chatting'); // (v33) as tall as the list it holds
     this.peopleNow = people;
     const jf = $('[data-so-form="join"]', p); jf.onsubmit = (e) => { e.preventDefault(); const v = $('input', jf).value.trim(); if (v) this.join(v); };
+  },
+  /** (v33) You, first in the list: what you're playing, and your profile a click away. */
+  meRow() {
+    const me = this.me(), av = Buddies.pic('me', 'avatar', Buddies.profiles.get('me')), t = P.current();
+    const what = t ? `${!P.audio.paused ? '♪ ' : ''}${esc(t.title)} — ${esc(t.artist)}` : STATUS[this.status()] || '';
+    return `<button class="so-row so-you" data-so="me">${this.avatar(av, me.name, this.status())}<span class="so-t"><b>${esc(me.name)} <span class="so-youtag">you</span></b><small>${what}</small></span></button>`;
   },
   avatar(src, name, st) { return `<span class="so-av">${src ? `<img src="${src}" alt="">` : `<span>${esc((name || '?').slice(0, 1).toUpperCase())}</span>`}${st ? stDot(st) : ''}</span>`; },
   // ---- a conversation
@@ -130,6 +136,7 @@ const Social = {
   how(x) { return x.kind === 'slsk' || (x.slsk && SlskTab.ready()) ? 'slsk' : 'peer'; },
   async renderChat() {
     const p = $('#socialPanel'), x = this.chat; if (!p || !x) return;
+    p.classList.add('chatting');
     const f = x.kind === 'friend' ? Buddies.friend(x.id) : null, st = f?.status || '';
     if (!$('.so-chat', p) || p.dataset.chat !== x.kind + x.id) {
       p.dataset.chat = x.kind + x.id;
@@ -368,8 +375,8 @@ const Party = {
     const ms = this.members(), host = ms.find((m) => m.host);
     const sq = (m) => { const av = m.id === 'me' ? Buddies.pic('me', 'avatar', Buddies.profiles.get('me')) : Buddies.pic(m.id, 'avatar', Buddies.profiles.get(m.id)); return `<button class="pb-sq" data-pbm="${esc(m.id === Buddies.me().id ? 'me' : m.id)}" aria-label="${esc(m.name)}">${av ? `<img src="${av}" alt="">` : esc((m.name || '?').slice(0, 1).toUpperCase())}</button>`; };
     const html = `<span class="pb-t">${Buddies.along ? `${esc(host?.name || 'A friend')}’s party` : 'Your listening party'}</span><span class="pb-n">${ms.length} listening</span><span class="pb-sqs">${ms.slice(0, 10).map(sq).join('')}${ms.length > 10 ? `<span class="pb-more">+${ms.length - 10}</span>` : ''}</span>
-      ${Buddies.along ? '<span class="along-sync" id="alongSync"></span>' : ''}${this.hosting() ? `<button class="icon-btn pb-link" data-pb="copy" aria-label="Copy party link">${icon('link')}</button><button class="linkish" data-pb="end">End</button>` : `<button class="linkish" data-pb="leave">Leave</button>`}`;
-    if (bar.innerHTML !== html) bar.innerHTML = html;
+      ${Buddies.along ? '<span class="along-sync" id="alongSync"></span>' : ''}${this.hosting() ? `<button class="icon-btn pb-link" data-pb="copy" aria-label="Copy party link">${icon('link')}</button><button class="icon-btn pb-x" data-pb="end" aria-label="End the party">${icon('x')}</button>` : `<button class="icon-btn pb-x" data-pb="leave" aria-label="Leave the party">${icon('x')}</button>`}`;
+    if (bar._html !== html) { bar._html = html; bar.innerHTML = html; } // (v33) only when it changed: no re-fetched pictures
   },
   click(e) {
     if (!this.on()) return Social.party(true).then(() => this.sync());
@@ -395,8 +402,9 @@ const Radio = {
     Tabs.open({ view: 'songs', source: { kind: 'radio', id: r.id } });
     const ids = Stream.ids(r.tracks);
     const cur = P.current();
-    // the seed itself is usually what's playing already
-    const rest = cur && seed.title && norm(cur.title) === norm(seed.title) ? ids.slice(1) : ids;
+    // (v33) the song it's made from is usually playing already: it plays on, and the radio queues up
+    // after it (any copy of that same recording in the radio is left out)
+    const rest = cur ? ids.filter((id) => !sameRec(S.tracks[id], cur)) : ids;
     P.enqueueSoft(rest, r.name);
   },
 };

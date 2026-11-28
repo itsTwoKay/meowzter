@@ -18,7 +18,9 @@ const Buddies = {
     const now = JSON.stringify([st.friends.map((f) => [f.id, f.name, f.online, f.status, f.unread, f.now?.title]), st.shared.map((s) => [s.id, s.v, s.name]), st.me.on, st.me.status]);
     if (now !== was) {
       renderSide(); Tabs.render();
-      if (['friend', 'shared'].includes(S.source.kind) && !TagTab.on && !SlskTab.on && !ListSort.cur) { const y = $('#main').scrollTop; renderMain(); $('#main').scrollTop = y; }
+      // (v33) a profile only freshens its header (pictures and the playing bar aren't redrawn)
+      if (S.source.kind === 'friend' && this.pfRefresh && !TagTab.on && !SlskTab.on) this.pfRefresh();
+      else if (S.source.kind === 'shared' && !TagTab.on && !SlskTab.on && !ListSort.cur) { const y = $('#main').scrollTop; renderMain(); $('#main').scrollTop = y; }
     }
   },
   start() {
@@ -152,20 +154,31 @@ const Buddies = {
     const cached = this.profiles.get(fid);
     const head = (p) => {
       const ban = this.pic(fid, 'banner', p), av = this.pic(fid, 'avatar', p), col = p?.color || '';
-      return `<div class="pf-banner${ban ? '' : ' none'}" style="${col ? `--pf:${esc(col)};` : ''}">${ban ? `<img src="${ban}" alt="">` : ''}</div>
-        <div class="pf-head"><div class="pf-av">${av ? `<img src="${av}" alt="">` : `<span>${esc((f.name || '?').slice(0, 1).toUpperCase())}</span>`}${stDot(me ? Social.status() : f.status)}${false ? '<i class="fr-on"></i>' : ''}</div>
-        <div class="pf-id"><small>${me ? 'Your profile' : 'Friend'}${p?.slsk ? ` · Soulseek: ${esc(p.slsk)}` : ''}</small><h1>${userTag(p?.name || f.name, p?.tag || f.tag)}</h1><span class="pf-st" data-st="${me ? Social.status() : f.status || 'offline'}">${stDot(me ? Social.status() : f.status)} ${me ? STATUS[Social.status()] : f.status === 'away' ? 'Away' : f.status === 'online' ? 'Online' : 'Offline'}</span>
+      const st = me ? Social.status() : f.status || 'offline', name = p?.name || f.name, tag = p?.tag || f.tag;
+      // (v33) the picture sits in the banner; the #number shows on hover; a click on the name copies it
+      return `<div class="pf-banner${ban ? '' : ' none'}" style="${col ? `--pf:${esc(col)};` : ''}">${ban ? `<img src="${ban}" alt="">` : ''}
+          <div class="pf-av">${av ? `<img src="${av}" alt="">` : `<span>${esc((name || '?').slice(0, 1).toUpperCase())}</span>`}${stDot(st)}</div></div>
+        <div class="pf-head"><div class="pf-id"><small>${me ? 'Your profile' : 'Friend'}</small>
+        <h1 class="pf-name" data-fr="copyname" role="button" tabindex="0">${esc(name || '?')}${tag ? `<span class="utag">#${esc(tag)}</span>` : ''}<span class="pf-copied" aria-live="polite"></span></h1>
+        <span class="pf-st" data-st="${st}">${stDot(st)} ${me ? STATUS[Social.status()] : st === 'away' ? 'Away' : st === 'online' ? 'Online' : 'Offline'}</span>
         ${p?.bio ? `<p class="pf-bio">${esc(p.bio)}</p>` : ''}
         <div class="pf-now" id="pfNow"></div>
-        <div class="stage-actions">${me ? `<button class="bubble pink" data-fr="edit">${icon('user')} Edit profile</button>` : `${now ? `<button class="bubble" data-fr="playnow">${icon('play')} Play their song</button>` : ''}<button class="bubble" data-fr="mix">${icon('shuffle')} Mix our libraries</button>`}<button class="bubble" data-fr="full">${icon('full')} Full view</button>${me ? '' : '<button class="bubble" data-fr="more">•••</button>'}</div></div></div>`;
+        <div class="stage-actions">${me ? `<button class="bubble pink" data-fr="edit">${icon('user')} Edit profile</button>` : `${now ? `<button class="bubble" data-fr="playnow">${icon('play')} Play their song</button>` : ''}<button class="bubble" data-fr="mix">${icon('shuffle')} Mix our libraries</button><button class="bubble" data-fr="more">•••</button>`}</div></div></div>`;
     };
+    // (v33) the page wears the profile's own colour (an open album still wears its own)
+    Tint.profile(cached?.color || '');
     main.innerHTML = `<div class="fr-page pf"><div id="pfHead">${cached ? head(cached) : `<div class="pf-banner sk-b"></div><div class="pf-head"><div class="pf-av sk-b"></div><div class="pf-id"><i class="sk-b sk-l" style="width:180px;height:22px"></i><i class="sk-b sk-s" style="margin-top:10px"></i></div></div>`}</div>
       <div id="frBody">${me ? '' : Skel.artist()}</div></div>`;
     main.onclick = (e) => this.friendClick(e, fid);
+    main.oncontextmenu = (e) => this.friendMenu(e, fid); // (v33) pins, songs and albums: right-click
     main.innerHTML = main.innerHTML.replace('<div id="frBody">', '<div id="pfExtra"></div><div id="frBody">');
     this.nowLive(fid);
-    this.profile(fid, true).then((p) => { if (S.source.kind === 'friend' && S.source.id === fid && $('#pfHead')) { this.extra(fid, p); const h2 = head(p || { name: f.name }); if ($('#pfHead').innerHTML !== h2) { $('#pfHead').innerHTML = h2; $('#pfHead').classList.add('fade-in'); } } });
-    if (me) { $('#frBody').innerHTML = this.st?.friends?.length ? '' : `<p class="muted sr-none">Friends see this. <button class="linkish" data-fr="add">Add a friend…</button></p>`; return; }
+    // (v33) the header is only rewritten when what it shows changed (no pictures loading again)
+    let shown = cached ? head(cached) : '';
+    const put = (p) => { const box = $('#pfHead'); if (!box) return; const h2 = head(p || { name: f.name }); if (h2 === shown) return; const first = !shown; shown = h2; box.innerHTML = h2; this.nowLive(fid); if (first) box.classList.add('fade-in'); };
+    this.pfRefresh = () => { if (S.source.kind === 'friend' && S.source.id === fid) put(this.profiles.get(fid)); else this.pfRefresh = null; };
+    this.profile(fid, true).then((p) => { if (S.source.kind === 'friend' && S.source.id === fid && $('#pfHead')) { Tint.profile(p?.color || ''); this.extra(fid, p); put(p); } });
+    if (me) { $('#frBody').innerHTML = ''; return; }
     const d = await this.library(fid);
     if (S.source.kind !== 'friend' || S.source.id !== fid) return;
     const box = $('#frBody'); if (!box) return;
@@ -191,7 +204,8 @@ const Buddies = {
       const key = n ? `${n.artist}|${n.title}|${playing}|${this.along === fid}` : (f?.status || 'x');
       if (box.dataset.k !== key) {
         box.dataset.k = key;
-        box.innerHTML = n ? `<div class="pf-now-t">${playing ? WAVE : ''}<span>${playing ? 'Listening to' : 'Paused on'} <b>${esc(n.title)}</b> — ${artistLinks(n.artist)}</span></div>
+        const art = this.nowArt(fid, n);
+        box.innerHTML = n ? `<div class="pf-now-t">${art ? `<button class="pf-now-art" data-fr="nowalbum" aria-label="Open the album"><img src="${art}" alt=""></button>` : ''}${playing ? WAVE : ''}<span>${playing ? 'Listening to' : 'Paused on'} <b>${esc(n.title)}</b> — ${artistLinks(n.artist)}</span></div>
           <div class="pf-now-bar"><span class="pf-pos" id="pfPos"></span><div class="pf-track"><i id="pfFill"></i></div><span class="pf-pos" id="pfDur"></span>${me ? '' : `<button class="bubble small${this.along === fid ? '' : ' pink'}" data-fr="along">${this.along === fid ? 'Listening together' : 'Listen together'}</button>${['heart', 'flame'].map((k) => `<button class="icon-btn pf-react${this.reacted === `${fid}|${n.title}|${k}` ? ' on' : ''}" data-react="${k}" aria-label="React">${icon(k)}</button>`).join('')}`}</div>`
           : `<p class="ar-meta">${me ? 'Nothing playing' : f?.status === 'offline' ? (f.seen ? `Last here ${Hist.ago(f.seen * 1000)}` : 'Offline') : 'Not playing anything'}</p>`;
       }
@@ -199,9 +213,27 @@ const Buddies = {
     };
     draw(); this.nowT = setInterval(draw, 500);
   },
+  /** (v33) The cover of what someone's playing (yours, theirs from their library, or the stream's). */
+  nowArt(fid, n) {
+    if (!n) return '';
+    if (fid === 'me') { const t = P.current(); const a = t && S.albumById.get(t.album_id); return a ? coverUrl(a, true) : ''; }
+    if (n.peer?.aid) return `/api/buddy/f/${fid}/cover/${n.peer.aid}`;
+    return n.image ? `/api/spotify/img?u=${encodeURIComponent(n.image)}` : '';
+  },
+  /** That song's album, open. */
+  nowAlbum(fid) {
+    const n = fid === 'me' ? (P.current() ? this.desc(P.current()) : null) : this.friend(fid)?.now;
+    if (!n) return;
+    if (fid === 'me') { const a = S.albumById.get(P.current()?.album_id); if (a && !a.remote) return Stage.show(a); }
+    const mine = n.album && Have.album(n.artist, n.album); if (mine) return Stage.show(mine);
+    WebPl.stage({ title: n.album || n.title, artist: firstArtist(n.artist), cover: this.nowArt(fid, n) });
+  },
   /** A profile's pinned albums (with what was written about them), best-rated songs and Last.fm. */
   async extra(fid, p) {
     const box = $('#pfExtra'); if (!box || !p) return;
+    const sig = JSON.stringify([fid, p.v, p.pins, p.rated, p.lastfm]);
+    if (box.dataset.sig === sig) { this.cur_p = p; return; } // (v33) nothing new: nothing redrawn
+    box.dataset.sig = sig;
     this.cur_p = p;
     const me = fid === 'me';
     const pinCover = (x) => (x.cover?.startsWith('peer:') ? (me ? coverUrl(S.albumById.get(x.cover.slice(5)), true) : `/api/buddy/f/${fid}/cover/${x.cover.slice(5)}`) : x.cover ? `/api/spotify/img?u=${encodeURIComponent(bigImg(x.cover))}` : '');
@@ -256,6 +288,13 @@ const Buddies = {
     if (i != null) { const a = this.cur_lfm.top_albums[+i]; const mine = Have.album(a.artist, a.title); if (mine) Stage.show(mine); else WebPl.stage({ title: a.title, artist: a.artist, cover: a.image }); return true; }
     return false;
   },
+  /** (v33) Their name, as friends add them: the Hub username when you share a Hub, else name#1234. */
+  copyName(fid, el) {
+    const p = this.profiles.get(fid), f = fid === 'me' ? this.me() : this.friend(fid) || {};
+    const hub = fid === 'me' && HubUI.st?.signed_in ? HubUI.st.username : '';
+    const text = hub || `${p?.name || f.name}${(p?.tag || f.tag) ? `#${p?.tag || f.tag}` : ''}`;
+    navigator.clipboard?.writeText(text).then(() => { const c = el?.querySelector('.pf-copied'); if (c) { c.textContent = 'Copied'; clearTimeout(this.copyT); this.copyT = setTimeout(() => { c.textContent = ''; }, 1400); } });
+  },
   /** Someone's full-screen picture (or their banner, or picture), with what they're playing over it. */
   async full(fid) {
     const p = await this.profile(fid), f = fid === 'me' ? { name: this.me().name } : this.friend(fid) || {};
@@ -276,12 +315,14 @@ const Buddies = {
     const w = Dlg.open(`${Dlg.head('Your profile')}<form class="fr-form pf-form" id="pfForm">
       <label class="imp-l"><span>Name</span><input class="field" id="pfName" value="${esc(this.me().name || '')}"></label>
       <label class="imp-l"><span>About you</span><textarea class="field" id="pfBio" rows="3" maxlength="600">${esc(p.bio || '')}</textarea></label>
-      ${pick('avatar', 'Picture')}${pick('banner', 'Banner')}${pick('full', 'Full-screen picture')}
-      <div class="pf-row"><label class="imp-l"><span>Colour</span><input type="color" id="pfColor" value="${esc(p.color || '#7a5cff')}"></label>
+      ${pick('avatar', 'Picture')}${pick('banner', 'Banner')}
+      <div class="imp-l"><span>Page colour</span><div id="pfColorBox"></div></div>
+      <div class="pf-row">
       <label class="imp-l"><span>Soulseek name</span><input class="field" id="pfSlsk" value="${esc(p.slsk || slskName)}" placeholder="so friends can tell it's you"></label></div>
       <label class="imp-l"><span>Last.fm name</span><input class="field" id="pfLfmName" value="${esc(p.lastfm || '')}" placeholder="shows your scrobbles on your profile"></label>
       <div class="btn-row"><button class="bubble pink" type="submit">Save</button></div></form>`, { width: 560 });
     const body = {};
+    const cp = ColorPick.mount($('#pfColorBox', w), p.color || '');
     for (const box of $$('.pf-pick', w)) {
       const k = box.dataset.k;
       $('input[type=file]', box).onchange = async (e) => {
@@ -293,7 +334,7 @@ const Buddies = {
     }
     $('#pfForm', w).onsubmit = async (e) => {
       e.preventDefault();
-      Object.assign(body, { name: $('#pfName', w).value, bio: $('#pfBio', w).value, color: $('#pfColor', w).value, slsk: $('#pfSlsk', w).value, lastfm: $('#pfLfmName', w).value });
+      Object.assign(body, { name: $('#pfName', w).value, bio: $('#pfBio', w).value, color: cp.value(), slsk: $('#pfSlsk', w).value, lastfm: $('#pfLfmName', w).value });
       const out = await api('/api/buddy/profile', { method: 'PUT', body }).catch((er) => (toast.err(er.message), null));
       if (!out) return;
       this.profiles.set('me', out); Dlg.close(w); await this.load();
@@ -309,6 +350,53 @@ const Buddies = {
       : x.tracks.map((t) => (t.tid ? { artist: t.artist, title: t.title, album: t.album, ms: t.ms, peer: { fid, tid: t.tid } } : { ...t }));
     return { id: `fr:${fid}:${x.id}`, name: kind === 'album' ? x.title : x.name, service: 'friend', kind, owner: kind === 'album' ? x.artist : f?.name || '', image: kind === 'album' && x.has_art ? `/api/buddy/f/${fid}/cover/${x.id}` : x.image || '', tracks };
   },
+  /** (v33) Right-click on a profile: a pinned album, a best-rated song, an album or playlist in their
+      library — play it, get it from them (their own files), or the usual ways to download it. */
+  friendMenu(e, fid) {
+    const me = fid === 'me', who = me ? '' : this.friend(fid)?.name || 'them';
+    const g = (k) => e.target.closest(`[${k}]`)?.getAttribute(k);
+    let items = null;
+    const albumItems = (al, tracks) => {
+      const ids = () => tracks.map((t) => this.track(t)).filter(Boolean);
+      const have = Have.album(al.artist, al.title);
+      return [
+        { label: 'Play', act: () => P.playList(ids(), 0) },
+        { label: 'Add to queue', act: () => P.enqueue(ids()) },
+        { label: 'Go to album', act: () => (have ? Stage.show(have) : WebPl.stage({ title: al.title, artist: firstArtist(al.artist), cover: al.cover })) },
+        '-',
+        !me && tracks.some((t) => t.peer?.tid) ? { label: `Download album from ${who}`, icon: 'dl', act: () => FrSave.get(fid, tracks.filter((t) => t.peer?.tid).map((t) => ({ tid: t.peer.tid, artist: t.artist || al.artist, title: t.title, album: al.title }))) } : null,
+        ...Want.album({ artist: al.artist, album: al.title, image: al.cover }),
+      ].filter(Boolean);
+    };
+    let i = g('data-pin');
+    if (i != null && this.cur_p?.pins?.[+i]) {
+      const x = this.cur_p.pins[+i];
+      const cover = x.cover?.startsWith('peer:') ? (me ? coverUrl(S.albumById.get(x.cover.slice(5)), true) : `/api/buddy/f/${fid}/cover/${x.cover.slice(5)}`) : x.cover || '';
+      items = albumItems({ artist: x.artist, title: x.title, cover }, (x.tracks || []).map((t) => (me ? t : { ...t, peer: t.peer ? { ...t.peer, fid } : null })));
+    }
+    i = g('data-rated');
+    if (!items && i != null && this.cur_p?.rated?.[+i]) {
+      const t = this.cur_p.rated[+i];
+      const id = () => (me ? t.tid : this.track({ ...t, peer: { fid, tid: t.tid, aid: t.aid } }));
+      items = [
+        { label: 'Play', act: () => P.playList([id()], 0) },
+        { label: 'Play next', act: () => P.playNext([id()]) },
+        { label: 'Add to queue', act: () => P.enqueue([id()]) },
+        '-',
+        !me && t.tid ? { label: `Download song from ${who}`, icon: 'dl', act: () => FrSave.get(fid, [{ tid: t.tid, artist: t.artist, title: t.title, album: t.album || '' }]) } : null,
+        ...(me ? [] : Want.song({ artist: t.artist, title: t.title, album: t.album || '' }).filter((x) => x === '-' || !['Play', 'Play next', 'Add to queue'].includes(x.label))),
+      ].filter(Boolean);
+    }
+    i = g('data-fral');
+    if (!items && i != null && this.cur_lib?.albums?.[+i]) {
+      const x = this.cur_lib.albums[+i];
+      const tracks = x.tracks.map((t) => ({ artist: t.artist || x.artist, title: t.title, album: x.title, ms: t.ms, peer: { fid, tid: t.id, aid: x.has_art ? x.id : '' } }));
+      items = albumItems({ artist: x.artist, title: x.title, cover: x.has_art ? `/api/buddy/f/${fid}/cover/${x.id}` : '' }, tracks);
+    }
+    if (!items) return;
+    e.preventDefault();
+    Menu.show(e.clientX, e.clientY, items);
+  },
   async friendClick(e, fid) {
     const rx = e.target.closest('[data-react]');
     if (rx) {
@@ -320,7 +408,8 @@ const Buddies = {
     const a = e.target.closest('[data-fr]')?.dataset.fr, f = this.friend(fid);
     if (a === 'along') return this.along === fid ? this.leave() : this.listen(fid);
     if (a === 'edit') return this.editProfile();
-    if (a === 'full') return this.full(fid);
+    if (a === 'nowalbum') return this.nowAlbum(fid);
+    if (a === 'copyname') return this.copyName(fid, e.target.closest('[data-fr]'));
     if (a === 'add') return Social.addFriend();
     if (a === 'playnow' && f?.now?.title) { const id = this.track(f.now); if (id) P.playList([id], 0); if (f.now.pos) setTimeout(() => { if (P.current()?.id === id) P.audio.currentTime = f.now.pos + (f.now.playing ? (Date.now() - f.now.at) / 1000 : 0); }, 1500); return; }
     if (a === 'mix') return this.mix(fid);
@@ -431,7 +520,7 @@ const Buddies = {
     const sh = st.shared.map((s) => `<button class="nav-item sh-pl" data-src="shared" data-id="${s.id}" aria-current="${cur('shared', s.id)}">${icon('peers')} <span class="nl">${esc(s.name)}</span><span class="count">${s.tracks.length}</span></button>`).join('');
     const myP = this.profiles.get('me'), myAv = this.pic('me', 'avatar', myP);
     const you = `<button class="nav-item fr-item fr-me" data-src="friend" data-id="me" aria-current="${cur('friend', 'me')}"><span class="fr-av">${myAv ? `<img src="${myAv}" alt="">` : esc((st.me.name || '?').slice(0, 1).toUpperCase())}${stDot(Social.status())}</span><span class="fr-t"><b>${userTag(st.me.name, st.me.tag)}</b><small>Your profile</small></span></button>`;
-    return sec('shared', 'h-fr', `${icon('peers')} <span>Friends</span> <button id="addFriend" aria-label="Add a friend">+</button>`, you + fr + sh);
+    return sec('shared', 'h-fr', `<span>Friends</span> <button id="addFriend" aria-label="Add a friend">+</button>`, you + fr + sh);
   },
   // ---- adding friends
   async dialog() {
@@ -610,5 +699,80 @@ const HubSetup = {
       try { await api('/api/hubsetup/remove', { body: { token: e.target.token.value } }); await api('/api/hub/logout', { body: {} }).catch(() => {}); Dlg.close(w); HubUI.render(); }
       catch (er) { $('.err', w).textContent = er.message; }
     };
+  },
+};
+
+/* (v33) A colour picker: a saturation/brightness square, a hue strip, a row of ready colours and the
+   hex code. ColorPick.mount(el, '#7a5cff') → { value() } ('' = no colour of your own). */
+const ColorPick = {
+  SW: ['#e0457b', '#ff6b4a', '#f0a92e', '#d4c43a', '#5cc46b', '#2fb3a0', '#3aa0e0', '#4f6bff', '#7a5cff', '#b44fe0', '#8a6a4f', '#6c7a89'],
+  hsv2hex(h, s, v) {
+    const f = (n) => { const k = (n + h / 60) % 6; return v - v * s * Math.max(0, Math.min(k, 4 - k, 1)); };
+    return '#' + [f(5), f(3), f(1)].map((x) => Math.round(x * 255).toString(16).padStart(2, '0')).join('');
+  },
+  hex2hsv(hex) {
+    const n = parseInt(hex.slice(1), 16), r = (n >> 16) / 255, g = ((n >> 8) & 255) / 255, b = (n & 255) / 255;
+    const mx = Math.max(r, g, b), d = mx - Math.min(r, g, b);
+    const h = !d ? 0 : mx === r ? ((g - b) / d + 6) % 6 * 60 : mx === g ? ((b - r) / d + 2) * 60 : ((r - g) / d + 4) * 60;
+    return { h, s: mx ? d / mx : 0, v: mx };
+  },
+  mount(el, initial) {
+    let cur = /^#[0-9a-f]{6}$/i.test(initial || '') ? initial.toLowerCase() : '';
+    let { h, s, v } = this.hex2hsv(cur || '#7a5cff');
+    el.innerHTML = `<div class="cpk"><div class="cpk-sv"><i class="cpk-dot"></i></div>
+      <div class="cpk-side"><div class="cpk-hue"><i class="cpk-hdot"></i></div>
+        <div class="cpk-sw"><button type="button" class="cpk-none" data-c="" aria-label="No colour of my own"></button>${this.SW.map((c) => `<button type="button" data-c="${c}" style="--c:${c}" aria-label="${c}"></button>`).join('')}</div>
+        <div class="cpk-row"><span class="cpk-prev"></span><input class="field cpk-hex" maxlength="7" spellcheck="false" aria-label="Hex colour"></div></div></div>`;
+    const sv = $('.cpk-sv', el), hue = $('.cpk-hue', el), hex = $('.cpk-hex', el), prev = $('.cpk-prev', el);
+    const paint = (fromInput) => {
+      sv.style.setProperty('--h', h);
+      $('.cpk-dot', el).style.cssText = `left:${s * 100}%;top:${(1 - v) * 100}%`;
+      $('.cpk-hdot', el).style.left = `${(h / 360) * 100}%`;
+      prev.style.background = cur || 'transparent'; prev.classList.toggle('none', !cur);
+      if (!fromInput) hex.value = cur;
+      $$('.cpk-sw button', el).forEach((b) => b.classList.toggle('on', b.dataset.c === cur));
+    };
+    const drag = (area, fn) => area.addEventListener('pointerdown', (e) => {
+      e.preventDefault(); area.setPointerCapture(e.pointerId);
+      const go = (ev) => { const r = area.getBoundingClientRect(); fn(clamp((ev.clientX - r.left) / r.width, 0, 1), clamp((ev.clientY - r.top) / r.height, 0, 1)); cur = this.hsv2hex(h, s, v); paint(); };
+      go(e); area.onpointermove = go; area.onpointerup = () => { area.onpointermove = null; };
+    });
+    drag(sv, (x, y) => { s = x; v = 1 - y; });
+    drag(hue, (x) => { h = x * 360; });
+    $('.cpk-sw', el).onclick = (e) => { const b = e.target.closest('[data-c]'); if (!b) return; cur = b.dataset.c; if (cur) ({ h, s, v } = this.hex2hsv(cur)); paint(); };
+    hex.oninput = () => { const t = hex.value.trim(); const x = /^#?[0-9a-f]{6}$/i.test(t) ? '#' + t.replace('#', '').toLowerCase() : null; if (x) { cur = x; ({ h, s, v } = this.hex2hsv(x)); paint(true); } };
+    paint();
+    return { value: () => cur };
+  },
+};
+
+/* (v33) Songs being copied from friends: a ring with how far along, in the top bar; History when done. */
+const FrSave = {
+  async get(fid, tracks) {
+    if (!tracks.length) return;
+    await api(`/api/buddy/f/${fid}/save`, { body: { tracks } }).catch((e) => Hist.add('fail', 'Couldn’t start the download', e.message));
+    this.watch();
+  },
+  watch() {
+    clearTimeout(this.t);
+    const tick = async () => {
+      const d = await api('/api/buddy/saves').catch(() => null); if (!d) return;
+      const run = d.saves.filter((x) => x.state === 'waiting' || x.state === 'getting');
+      for (const x of d.saves) {
+        if ((x.state === 'done' || x.state === 'failed') && !this.seen?.has(x.id)) {
+          (this.seen ||= new Set()).add(x.id);
+          Hist.add(x.state === 'done' ? 'dl' : 'fail', x.title, x.state === 'done' ? `From ${Buddies.friend(x.fid)?.name || 'a friend'}` : 'Couldn’t copy it from your friend');
+          if (x.state === 'done') { Stream.rescan(); if (x.path) ArtFill.paths([x.path]); }
+        }
+      }
+      let pill = $('#frSavePill');
+      if (run.length) {
+        if (!pill) { pill = h('span', { id: 'frSavePill', class: 'scan-pill fs-pill' }); $('#tbStatus')?.append(pill); }
+        const cur = run.find((x) => x.state === 'getting') || run[0], pct = cur.pct || 0;
+        pill.innerHTML = `<span class="dl-ring busy" style="--p:${pct}"></span>${esc(cur.title)} · ${pct}%${run.length > 1 ? ` <small>+${run.length - 1}</small>` : ''}`;
+        this.t = setTimeout(tick, 700);
+      } else pill?.remove();
+    };
+    tick();
   },
 };

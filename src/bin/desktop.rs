@@ -148,6 +148,12 @@ fn open_child(target: &EventLoopWindowTarget<UserEvent>, context: &mut WebContex
         .with_background_color(bg)
         .with_devtools(cfg!(debug_assertions))
         .with_initialization_script("window.__cdshelfDesktop = true")
+        // (v33) it's your own app: the clipboard (copy, paste a cover) and automatic downloads never ask
+        .with_clipboard(true)
+        .with_permission_handler(|k| match k {
+            wry::PermissionKind::ClipboardRead | wry::PermissionKind::AutomaticDownloads | wry::PermissionKind::Autoplay => wry::PermissionResponse::Allow,
+            _ => wry::PermissionResponse::Default,
+        })
         .with_ipc_handler(move |r| {
             let _ = ipc.send_event(UserEvent::Ipc(id, r.body().clone()));
         })

@@ -127,6 +127,8 @@ const Suggest = {
     if (!this.el) {
       this.el = document.createElement('div'); this.el.className = 'suggest'; this.el.setAttribute('role', 'listbox'); document.body.append(this.el);
       this.el.addEventListener('mousedown', (e) => e.preventDefault());
+      // (v33) a click anywhere else puts the suggestions away (a menu opened from one doesn't count)
+      document.addEventListener('pointerdown', (e) => { if (this.el && !this.el.hidden && !this.el.contains(e.target) && e.target !== this.inp && !e.target.closest?.('.menu')) this.hide(); }, true);
       this.el.addEventListener('click', (e) => { const r = e.target.closest('[data-sg]'); if (r) this.pick(this.items[+r.dataset.sg]); });
       // right-click: the same menus songs, albums and artists have everywhere else
       this.el.addEventListener('contextmenu', (e) => {
@@ -178,6 +180,15 @@ function recWords(title) {
   t = t.replace(/\s+[-–—]\s+(.*)$/, (m, tail) => (SAME_REC.test(norm(tail)) ? '' : ` ${tail}`));
   return norm(t).split(' ').filter((w) => w && !SONG_STOP.has(w));
 }
+/** (v33) The same recording: the same words (versions kept apart) by the same first artist. */
+function sameRec(a, b) {
+  if (!a || !b) return false;
+  if (a.id && a.id === b.id) return true;
+  return recWords(a.title).join(' ') === recWords(b.title).join(' ') && norm(firstArtist(a.artist)) === norm(firstArtist(b.artist));
+}
+/** (v33) The version words of a title (salsa, acustica, live, remix…): what's in recWords but not songWords. */
+function verOf(title) { const base = new Set(songWords(title)); return recWords(title).filter((w) => !base.has(w)).sort().join(' '); }
+const sameVer = (a, b) => verOf(a) === verOf(b);
 /** Same title, but the same recording only if the lengths are within four seconds of each other. */
 function splitByLength(g) {
   if (g.length < 2) return [];
@@ -247,7 +258,7 @@ const Have = {
     const id = Spot.localIndex().get(Spot.tkey(t.artist, t.title)); if (id && S.tracks[id]) return id;
     // the same song with its title written a little differently
     const list = Spot.byArtist?.get(norm(firstArtist(t.artist || ''))) || [];
-    const hit = list.find((x) => sameSong(x.title, t.title) && (!t.ms || !x.duration || Math.abs(x.duration - t.ms / 1000) < 8));
+    const hit = list.find((x) => sameSong(x.title, t.title) && sameVer(x.title, t.title) && (!t.ms || !x.duration || Math.abs(x.duration - t.ms / 1000) < 8));
     return hit ? hit.id : null;
   },
   album(artist, title) {

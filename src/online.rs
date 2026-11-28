@@ -2489,6 +2489,57 @@ struct ArtQ {
     #[serde(default)]
     song: String,
 }
+/// (v33) A downloaded album's (or song's) folder: every song in it without a cover inside gets the
+/// folder's picture (cover.jpg, folder.jpg… or the biggest picture there); with none, one is looked
+/// up (Deezer, then iTunes), saved as cover.jpg, and used. Returns how many songs got one.
+pub fn fill_folder_art(dir: &Path) -> usize {
+    const AUDIO: &[&str] = &["mp3", "flac", "m4a", "mp4", "aac", "ogg", "opus", "wma", "aiff", "aif", "alac", "ape", "wv"];
+    let Ok(rd) = std::fs::read_dir(dir) else { return 0 };
+    let (mut songs, mut pics): (Vec<PathBuf>, Vec<PathBuf>) = (vec![], vec![]);
+    for e in rd.flatten() {
+        let p = e.path();
+        let ext = p.extension().map(|x| x.to_string_lossy().to_lowercase()).unwrap_or_default();
+        if AUDIO.contains(&ext.as_str()) {
+            songs.push(p);
+        } else if ["jpg", "jpeg", "png", "webp"].contains(&ext.as_str()) {
+            pics.push(p);
+        }
+    }
+    let bare: Vec<PathBuf> = songs.into_iter().filter(|p| crate::tags::embedded_cover(p).is_none()).collect();
+    if bare.is_empty() {
+        return 0;
+    }
+    let named = |p: &PathBuf| {
+        let n = p.file_stem().map(|x| x.to_string_lossy().to_lowercase()).unwrap_or_default();
+        ["cover", "folder", "front", "album", "albumart", "albumartlarge"].iter().position(|k| n == *k || n.starts_with(k)).unwrap_or(99)
+    };
+    pics.sort_by_key(|p| (named(p), std::cmp::Reverse(std::fs::metadata(p).map(|m| m.len()).unwrap_or(0))));
+    let mut pic: Option<(Vec<u8>, String)> = pics.first().and_then(|p| std::fs::read(p).ok()).filter(|b| b.len() > 1000).map(|b| {
+        let m = crate::tags::sniff_mime(&b).to_string();
+        (b, m)
+    });
+    if pic.is_none() {
+        // look it up by what the songs say they are
+        let t = crate::tags::read_track(&bare[0]);
+        let artist = if t.album_artist.is_empty() { t.artist.clone() } else { t.album_artist.clone() };
+        let found = if !t.album.is_empty() {
+            ["deezer", "itunes"].iter().find_map(|src| {
+                let hits = lookup::search(src, &artist, &t.album).ok()?;
+                let u = hits.iter().find_map(|h| h.cover_full.clone().or(h.cover_thumb.clone()))?;
+                lookup::fetch_bytes(&lookup::upsize(&u, 1000)).or_else(|_| lookup::fetch_bytes(&u)).ok()
+            })
+        } else {
+            imports::song_cover(&artist, &t.title).and_then(|u| lookup::fetch_bytes(&u).ok())
+        };
+        if let Some((b, m)) = found {
+            let _ = std::fs::write(dir.join(if m.contains("png") { "cover.png" } else { "cover.jpg" }), &b);
+            pic = Some((b, m));
+        }
+    }
+    let Some(pic) = pic else { return 0 };
+    bare.iter().filter(|p| crate::tags::write_tags(p, &crate::tags::TagEdit::default(), Some(&pic)).is_ok()).count()
+}
+
 async fn sl_art(Query(q): Query<ArtQ>) -> Response {
     let key = format!("{}|{}|{}", q.artist.trim().to_lowercase(), q.album.trim().to_lowercase(), q.song.trim().to_lowercase());
     if q.album.trim().is_empty() && q.song.trim().is_empty() {
