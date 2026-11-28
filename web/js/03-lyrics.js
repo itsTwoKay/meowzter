@@ -272,6 +272,7 @@ const Fsl = {
       requestAnimationFrame(() => this.el.classList.add('on'));
       const t = P.current(); this.track(t, t && S.albumById.get(t.album_id));
       Lyr.trackId = null; Lyr.load(t);
+      $('#fsl .fsl-bg').style.transform = '';
       LyFx.chorus = false; this.el.classList.remove('chorus'); LyFx.start();
       // once the lyrics cover the screen, the 3D case and crate behind them stop drawing
       clearTimeout(this.coverT); this.coverT = setTimeout(() => { if (this.open) { Stage._gl?.setPaused(true); } }, 450);
@@ -396,7 +397,8 @@ const LyFx = {
     const t = (now - F.t0) / 1000, breathe = 0.5 + 0.5 * Math.sin(t * 0.55);
     // the cover underneath leans in and brightens with the music
     const amp = Math.min(1, (F.mood * 0.7 + F.pulse * 0.3) * vis) * dim;
-    if (this.bg) { this.bg.style.transform = `scale(${(1 + amp * 0.035 + breathe * 0.006).toFixed(4)})`; }
+    // (v35) the cover underneath stays still: zooming that whole screen-sized layer every frame left
+    // parts of it half-drawn on some graphics cards (a seam, pieces popping); only the light changes
     if (this.veil) this.veil.style.opacity = (0.04 + amp * 0.32 + breathe * 0.03).toFixed(3);
     g.globalCompositeOperation = 'screen';
     // the glows: big, soft, slow; each its own colour from the cover
@@ -404,7 +406,7 @@ const LyFx = {
     for (let i = 0; i < n; i++) {
       const [cr, cg, cb] = this.cols[i % this.cols.length];
       const sp = 0.035 + i * 0.011;
-      const x = W * (0.5 + 0.38 * Math.sin(t * sp + i * 1.7)), y = H * (0.5 + 0.34 * Math.cos(t * sp * 1.3 + i * 2.3));
+      const x = W * (0.5 + 0.16 * Math.sin(t * sp * 0.6 + i * 1.7)), y = H * (0.5 + 0.12 * Math.cos(t * sp * 0.8 + i * 2.3)); // (v35) they wander a little, slowly
       const rad = base * (0.32 + 0.06 * Math.sin(t * 0.21 + i) + amp * 0.1 + F.pulse * 0.03);
       const a = (0.075 + amp * 0.3 + breathe * 0.022) * (1 - calm * 0.4) * Math.min(1.4, vis);
       if (a < 0.004) continue;

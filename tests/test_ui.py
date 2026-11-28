@@ -54,6 +54,16 @@ async def main():
             check("crate zoom", (await pa.evaluate("document.querySelector('#cz-v').textContent")) != "100%")
             await pa.evaluate("document.querySelector('[data-cz=\"1\"]').click()")
         else: check("crate zoom", False, "no zoom buttons")
+        # (v35) the Meowzter name opens the app menu; Ctrl+, opens settings; no gear button
+        await pa.evaluate("cdshelf.Stage.open && cdshelf.Stage.hide()"); await pa.wait_for_timeout(300)
+        await pa.click("#appMenu"); await pa.wait_for_timeout(250)
+        labels = await pa.evaluate("[...document.querySelectorAll('.menu.app-menu > button .ml')].map(e => e.textContent)")
+        check("app menu", labels == ["File", "Edit", "View", "Controls", "Tools", "Friends", "Help"], labels)
+        await pa.keyboard.press("Escape"); await pa.wait_for_timeout(200)
+        check("no gear button", await pa.evaluate("!document.querySelector('#settingsBtn')"))
+        await pa.keyboard.press("Control+Comma"); await pa.wait_for_timeout(600)
+        check("Ctrl+, opens settings", await pa.evaluate("!!document.querySelector('#setWrap')"))
+        await pa.keyboard.press("Escape"); await pa.wait_for_timeout(300)
         # settings sections
         await pa.evaluate("cdshelf.Settings.open('remote')"); await pa.wait_for_timeout(1200)
         check("settings: crossfade", await pa.evaluate("!!document.querySelector('#xfSet')"))

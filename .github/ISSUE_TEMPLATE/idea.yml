@@ -1,0 +1,11 @@
+name: An idea
+description: Something Meowzter could do
+labels: [idea]
+body:
+  - type: textarea
+    id: idea
+    attributes:
+      label: The idea
+      description: What you'd like Meowzter to do, and what it would help with.
+    validations:
+      required: true

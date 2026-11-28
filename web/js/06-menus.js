@@ -330,3 +330,117 @@ function trackMenu(ids, x, y, opts = {}) {
   Menu.show(x, y, items, { above: opts.above });
 }
 
+
+/* (v35) The Meowzter name, top left: the app's own menu, like MusicBee's (File, Edit, View, …, each
+   with its keyboard shortcut). Settings live here now instead of behind a gear button. */
+const APP_REPO = 'https://github.com/itsTwoKay/meowzter';
+const AppMenu = {
+  btn: $('#appMenu'),
+  open() {
+    const r = this.btn.getBoundingClientRect();
+    const away = () => { if (Stage.open) Stage.hide(); if (SlskTab.on) SlskTab.hide(); if (TagTab.on) TagTab.hide(); if (Fsl.open) Fsl.toggle(false); };
+    const go = (kind) => () => { away(); Tabs.go({ source: { kind }, view: 'songs' }); };
+    const set = (sec) => () => Settings.open(sec);
+    const desktop = !!(window.ipc && window.__cdshelfDesktop);
+    const hub = async (path) => { const s = await HubUI.load(); const u = (s?.url || s?.default_url || '').replace(/\/$/, ''); if (u) window.open(u + path, '_blank', 'noopener'); else Settings.open('account'); };
+    Menu.show(r.left, r.bottom + 4, [
+      { label: 'File', sub: [
+        { label: 'New tab', key: 'Ctrl+T', act: () => Tabs.add() },
+        { label: 'Close tab', key: 'Ctrl+W', disabled: Tabs.list.length < 2, act: () => Tabs.close(Tabs.active) },
+        '-',
+        { label: 'Add a music folder…', act: set('folders') },
+        { label: 'Rescan the music folders', act: () => api('/api/rescan', { method: 'POST' }).then(pollScan).catch(() => {}) },
+        { label: 'New playlist…', act: () => newPlaylist([]) },
+        '-',
+        { label: 'Back up your settings…', act: set('backup') },
+        desktop ? '-' : null,
+        desktop ? { label: 'Quit', key: 'Alt+F4', act: () => closeWin() } : null,
+      ] },
+      { label: 'Edit', sub: [
+        { label: 'Find', key: '/', act: () => { away(); $('#search').focus(); } },
+        { label: 'Go to…', key: 'Ctrl+K', act: () => Palette.open() },
+        { label: 'Select all albums', key: 'Ctrl+A', act: () => { away(); if (S.source.kind !== 'library' || S.view !== 'grid') Tabs.go({ source: { kind: 'library' }, view: 'grid' }); requestAnimationFrame(() => AlbumSel.all()); } },
+        '-',
+        { label: 'Edit tags', key: 'Ctrl+E', act: () => TagTab.show() },
+        { label: 'History', act: () => Hist.toggle() },
+        '-',
+        { label: 'Settings', key: 'Ctrl+,', act: () => Settings.open() },
+      ] },
+      { label: 'View', sub: [
+        { label: 'Go home', act: () => goHome() },
+        '-',
+        { label: 'Library sidebar', check: !!S.side, act: () => $('#sideToggle').click() },
+        { label: 'Queue', key: 'Q', check: !!Q.open, act: () => $('#qToggle').click() },
+        { label: 'Lyrics', key: 'L', check: Fsl.open, act: () => openLyrics() },
+        { label: 'Equalizer', key: 'V', act: () => toggleEq(undefined, $('#miniViz')) },
+        '-',
+        { label: 'Bigger albums', key: 'Ctrl++', act: () => Density.step(1) },
+        { label: 'Smaller albums', key: 'Ctrl+−', act: () => Density.step(-1) },
+        { label: 'Usual size', key: 'Ctrl+0', act: () => Density.step(0) },
+        '-',
+        { label: 'Dark', check: Theme.dark, act: () => Theme.toggle() },
+        { label: 'Less motion', check: lessMotion(), act: () => { const on = !lessMotion(); LS.set('lessMotion', on); document.documentElement.classList.toggle('less-motion', on); } },
+        { label: 'Full screen', key: 'F11', act: () => App.fullscreen() },
+      ] },
+      { label: 'Controls', sub: [
+        { label: P.audio.paused ? 'Play' : 'Pause', key: 'Space', act: () => P.toggle() },
+        { label: 'Next', key: 'Ctrl+→', act: () => P.next(true) },
+        { label: 'Previous', key: 'Ctrl+←', act: () => P.prev() },
+        '-',
+        { label: 'Shuffle', key: 'S', check: !!P.shuffle, act: () => P.setShuffle(!P.shuffle) },
+        { label: 'Repeat', key: 'R', act: () => P.cycleRepeat() },
+        '-',
+        { label: 'Volume up', key: '+', act: () => Vol.nudge(0.05) },
+        { label: 'Volume down', key: '−', act: () => Vol.nudge(-0.05) },
+        { label: 'Mute', key: 'M', act: () => $('#muteBtn').click() },
+        { label: 'Sleep timer…', act: () => $('#sleepBtn').click() },
+      ] },
+      { label: 'Tools', sub: [
+        { label: 'Search everywhere', act: () => SlskTab.show() },
+        { label: 'Downloads', act: () => { SlskTab.show(); $('#slskPage').classList.remove('side-off'); } },
+        '-',
+        { label: 'Discover', act: () => { away(); Discover.open(); } },
+        { label: 'New releases', act: go('releases') },
+        { label: 'Year in review', act: go('year') },
+        { label: 'Tidy up', act: go('tidy') },
+        '-',
+        { label: 'Phone remote…', act: set('remote') },
+        { label: 'Scrobbling…', act: set('scrobble') },
+        { label: 'Soulseek…', act: set('slsk') },
+      ] },
+      { label: 'Friends', sub: [
+        { label: 'Friends and messages', act: () => Social.toggle(true) },
+        { label: 'Your profile', act: () => Buddies.openProfile('me') },
+        { label: 'Add a friend…', act: () => Social.addFriend() },
+        '-',
+        { label: Party.hosting() ? 'End the listening party' : 'Start a listening party', act: () => Party.click({ currentTarget: $('#partyBtn'), target: $('#partyBtn') }) },
+        '-',
+        { label: 'Account…', act: set('account') },
+        { label: 'Run your own Hub…', act: () => { Settings.open('account'); setTimeout(() => HubSetup.open(), 50); } },
+      ] },
+      { label: 'Help', sub: [
+        { label: 'Keyboard shortcuts', act: set('keyboard') },
+        { label: 'Check for updates', act: set('about') },
+        '-',
+        { label: 'Meowzter website', act: () => hub('/') },
+        { label: 'Meowzter on GitHub', act: () => window.open(APP_REPO, '_blank', 'noopener') },
+        { label: 'Report a problem', act: () => window.open(APP_REPO + '/issues', '_blank', 'noopener') },
+        '-',
+        { label: 'About Meowzter', act: set('about') },
+      ] },
+    ], { minWidth: 170, cls: 'app-menu', owner: this.btn });
+    this.btn.setAttribute('aria-expanded', 'true');
+  },
+};
+AppMenu.btn.addEventListener('pointerdown', (e) => {
+  if (e.button !== 0) return;
+  e.preventDefault(); e.stopPropagation();
+  if (Menu.el && Menu.owner === AppMenu.btn) return Menu.close();
+  AppMenu.open();
+});
+AppMenu.btn.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ' || e.key === 'ArrowDown') { e.preventDefault(); AppMenu.open(); } });
+addEventListener('keydown', (e) => { if ((e.ctrlKey || e.metaKey) && e.key === ',') { e.preventDefault(); Settings.open(); } });
+{ // the button looks pressed while its menu is open
+  const close = Menu.close.bind(Menu);
+  Menu.close = function () { close(); AppMenu.btn.setAttribute('aria-expanded', 'false'); };
+}

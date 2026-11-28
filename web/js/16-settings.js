@@ -173,7 +173,7 @@ const Settings = {
       <header><h2>Settings</h2><button class="icon-btn" data-s="close" aria-label="Close">${icon('x')}</button></header>
       <div class="pane">
         <section class="set-sec" id="setAccount"><h3>Account</h3><div id="hubBox"></div></section>
-        <section class="set-sec"><h3>Music folders</h3><div id="rootRows"></div>
+        <section class="set-sec" id="setFolders"><h3>Music folders</h3><div id="rootRows"></div>
           <div style="display:flex;gap:8px;margin-top:8px"><button class="bubble ghost" data-s="addroot">Add folder</button><button class="bubble pink" data-s="saveroots">Save and rescan</button><button class="bubble" data-s="rescan">Rescan now</button></div>
           <p class="err" id="rootErr2"></p></section>
         <section class="set-sec" id="setSpotify"><h3>Spotify</h3><div id="spBox"><p class="muted"><span class="spin-dot"></span> Checking…</p></div></section>
@@ -194,7 +194,7 @@ const Settings = {
           <div class="set-grid" style="margin-top:10px"><span>Crossfade</span><div class="xf-row"><input type="range" id="xfSet" min="0" max="12" step="1" value="${+LS.get('xfade', 0) || 0}"><output id="xfOut">${+LS.get('xfade', 0) ? `${+LS.get('xfade', 0)} s` : 'Off'}</output></div></div>
           <div class="set-grid" style="margin-top:10px"><span>Shuffle</span><div class="seg"><button data-smartset="1" aria-pressed="${SmartShuffle.on()}">Smart</button><button data-smartset="0" aria-pressed="${!SmartShuffle.on()}">Plain</button></div></div>
 </section>
-        <section class="set-sec"><h3>Appearance</h3>
+        <section class="set-sec" id="setLook"><h3>Appearance</h3>
           <div class="set-grid">
             <span>Theme</span><div class="seg">${[['light', 'Light'], ['dark', 'Dark'], ['system', 'Follow the system']].map(([k, l]) => `<button data-themeset="${k}" aria-pressed="${Theme.pref === k}">${l}</button>`).join('')}</div>
             <span>Album art</span><div class="seg">${[['flat', 'Flat covers'], ['case', '3D jewel cases']].map(([k, l]) => `<button data-casestyle="${k}" aria-pressed="${(FLAT ? 'flat' : 'case') === k}">${l}</button>`).join('')}</div>
@@ -220,7 +220,7 @@ const Settings = {
             <span>Text size</span><div class="seg">${[['s', 'Small'], ['m', 'Medium'], ['l', 'Large']].map(([k, l]) => `<button data-lyset="lySize" data-v="${k}" aria-pressed="${Lyr.opts().size === k}">${l}</button>`).join('')}</div>
           </div>
           <label class="check"><input type="checkbox" id="lyBlurIn" ${Lyr.opts().blur ? 'checked' : ''}> Soften the lines that aren't being sung</label></section>
-        <section class="set-sec"><h3>Your settings &amp; backup</h3>
+        <section class="set-sec" id="setBackup"><h3>Your settings &amp; backup</h3>
           <p class="muted set-note" style="margin-top:0">Settings, ratings, play counts and playlists are kept in <code id="dataDir">your app-data folder</code>. Export a backup to keep a copy somewhere safe; import it after reinstalling to get everything back.</p>
           <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">
             <a class="bubble pink" href="/api/backup" download>Export backup</a>
@@ -228,7 +228,7 @@ const Settings = {
             <button class="bubble ghost" data-s="opendata">Open data folder</button>
             <input type="file" id="importIn" accept="application/json,.json" hidden>
           </div><p class="err" id="importErr"></p></section>
-        <section class="set-sec"><h3>Keyboard</h3><div class="kbd-list">
+        <section class="set-sec" id="setKeys"><h3>Keyboard</h3><div class="kbd-list">
           <kbd>Ctrl K</kbd><span>Go to anything (albums, artists, songs, friends, actions)</span><kbd>Space</kbd><span>Play / pause</span><kbd>Ctrl ←/→</kbd><span>Previous / next song</span><kbd>← →</kbd><span>Seek 5 s · switch albums when one is open</span>
           <kbd>↑ ↓</kbd><span>Volume · turn the open case over</span><kbd>Enter</kbd><span>Open or close the album</span><kbd>/</kbd><span>Search</span><kbd>E</kbd><span>Edit tags of the open album</span>
           <kbd>Q</kbd><span>Queue</span><kbd>Ctrl T · Ctrl W</kbd><span>New tab · close tab</span><kbd>Ctrl Tab</kbd><span>Next tab</span><kbd>Alt ← →</kbd><span>Back · forward</span><kbd>L</kbd><span>Lyrics (full view)</span><kbd>F11 · F</kbd><span>Full screen</span><kbd>V</kbd><span>Equalizer</span><kbd>S</kbd><span>Shuffle</span><kbd>R</kbd><span>Repeat</span><kbd>M</kbd><span>Mute</span><kbd>Esc</kbd><span>Close</span></div></section>
@@ -236,7 +236,7 @@ const Settings = {
     this.renderRoots();
     Conns.render();
     HubUI.render();
-    if (section) requestAnimationFrame(() => $({ account: '#setAccount', spotify: '#setSpotify', downloads: '#setDownloads', hidden: '#setHidden', remote: '#setRemote', scrobble: '#setScrobble', about: '#setAbout' }[section] || '#setSlsk')?.scrollIntoView({ block: 'start' }));
+    if (section) requestAnimationFrame(() => $({ account: '#setAccount', folders: '#setFolders', spotify: '#setSpotify', downloads: '#setDownloads', hidden: '#setHidden', remote: '#setRemote', scrobble: '#setScrobble', about: '#setAbout', backup: '#setBackup', keyboard: '#setKeys', appearance: '#setLook', slsk: '#setSlsk' }[section] || '#setSlsk')?.scrollIntoView({ block: 'start' }));
     api('/api/datadir').then((d) => { const el = $('#dataDir'); if (el) el.textContent = d.path; }).catch(() => {});
     $('#importIn').onchange = (e) => { const f = e.target.files[0]; if (f) this.importBackup(f); };
     const w = $('#setWrap');
@@ -347,7 +347,6 @@ const Settings = {
     this.close(); Jobs.expect = true; Jobs.watch();
   },
 };
-$('#settingsBtn').onclick = () => Settings.open();
 
 /* Settings → Spotify and Soulseek: connecting your accounts. */
 const Conns = {
