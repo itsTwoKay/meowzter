@@ -230,7 +230,41 @@ pub fn sc_profile(name: &str, url: &str) -> Result<Value> {
         }))
     })
 }
-/// The one that is this song: same title and artist, about the same length.
+/// (v33) What makes a version a version: the words in a title's brackets or after " - " that aren't
+/// only about the copy ("Salsa Version" → salsa, "Versión Acústica" → acustica, "Live" → live;
+/// "Remastered 2011", "feat. X", "Explicit" → nothing).
+fn version_words(s: &str) -> std::collections::BTreeSet<String> {
+    const COPY: &[&str] = &["remaster", "remastered", "digital", "digitally", "explicit", "clean", "mono", "stereo", "bonus", "track", "deluxe", "edition", "album", "version", "versión", "original", "feat", "ft", "with", "featuring", "from", "the", "a", "de", "la", "el", "del", "official", "audio", "video", "lyric", "lyrics", "hd", "hq", "single", "mix" /* "mix" alone; remix stays */];
+    let mut parts: Vec<String> = vec![];
+    let mut t = s.to_string();
+    for (a, b) in [('(', ')'), ('[', ']')] {
+        while let (Some(i), Some(j)) = (t.find(a), t.find(b)) {
+            if j <= i {
+                break;
+            }
+            parts.push(t[i + a.len_utf8()..j].to_string());
+            t.replace_range(i..=j, " ");
+        }
+    }
+    if let Some((_, tail)) = t.split_once(" - ") {
+        parts.push(tail.to_string());
+    }
+    let mut out = std::collections::BTreeSet::new();
+    for p in parts {
+        let n = norm(&p);
+        if n.starts_with("feat ") || n.starts_with("ft ") || n.starts_with("with ") || n.starts_with("featuring ") {
+            continue;
+        }
+        for w in n.split(' ').filter(|w| !w.is_empty()) {
+            if !COPY.contains(&w) && !w.chars().all(|c| c.is_ascii_digit()) {
+                out.insert(w.to_string());
+            }
+        }
+    }
+    out
+}
+
+/// The one that is this song: same title and artist, about the same length — and the same version.
 fn best(items: &[Value], artist: &str, title: &str, ms: u64) -> Option<Value> {
     let (wa, wt) = (norm(artist), core(title));
     let first_artist = wa.split([',', '&']).next().unwrap_or(&wa).trim().to_string();
@@ -257,6 +291,16 @@ fn best(items: &[Value], artist: &str, title: &str, ms: u64) -> Option<Value> {
             let d = (ms as i64 - hm as i64).abs() / 1000;
             s += if d <= 3 { 15 } else if d <= 10 { 5 } else if d > 40 { -30 } else { -5 };
         }
+        // (v33) the version asked for (salsa, acoustic, a remix…), and not another one
+        let want_v = version_words(title);
+        let mut have_v = version_words(t["title"].as_str().unwrap_or_default());
+        have_v.extend(version_words(t["album"].as_str().unwrap_or_default()));
+        if !want_v.is_empty() {
+            let hits = want_v.iter().filter(|w| have_v.contains(*w) || norm(t["title"].as_str().unwrap_or_default()).split(' ').any(|x| x == w.as_str())).count();
+            s += if hits == want_v.len() { 40 } else { -50 };
+        } else if have_v.iter().any(|w| !["live", "en", "vivo"].contains(&w.as_str())) {
+            s -= 30; // you asked for the plain one
+        }
         // a karaoke / cover / sped-up version isn't the song
         let ltitle = t["title"].as_str().unwrap_or_default().to_lowercase();
         // nor is a live recording, unless a live one was asked for
@@ -274,13 +318,13 @@ fn best(items: &[Value], artist: &str, title: &str, ms: u64) -> Option<Value> {
     items.iter().map(|t| (score(t), t)).filter(|(s, _)| *s > 20).max_by_key(|(s, _)| *s).map(|(_, t)| t.clone())
 }
 pub fn ytm_find(artist: &str, title: &str, ms: u64) -> Result<Value> {
-    let key = format!("{}|{}", norm(artist), norm(title));
+    let key = format!("2|{}|{}", norm(artist), norm(title)); // (v33 "2|": the versions are told apart now)
     // which YouTube Music song a title is: remembered on disk for a month, so a song you've played
     // (or that was looked up ahead while its playlist was open) starts without a search
     if let Some(v) = finds().lock().map.get(&key).filter(|(at, _)| now() < at + 30 * 86_400).map(|(_, v)| v.clone()) {
         return Ok(v);
     }
-    let v = imports::cached(&format!("ytfind:{key}"), || {
+    let v = imports::cached(&format!("ytfind2:{key}"), || {
         let q = format!("{} {}", artist.split([',', '&']).next().unwrap_or(artist).trim(), title);
         let songs = ytm_search(&q, false).unwrap_or_default();
         if let Some(b) = best(&songs, artist, title, ms) {
@@ -1957,4 +2001,28 @@ async fn album_cancel(axum::extract::Path(id): axum::extract::Path<String>) -> J
 }
 async fn album_keep(axum::extract::Path(id): axum::extract::Path<String>) -> Json<Value> {
     Json(album_end(&id, true).await)
+}
+
+#[cfg(test)]
+mod version_tests {
+    #[test]
+    fn versions() {
+        use super::version_words as v;
+        assert_eq!(v("Ahora Quien - Salsa Version").into_iter().collect::<Vec<_>>(), vec!["salsa"]);
+        assert_eq!(v("Desvelado (Versión Acústica)").len(), 1); // (acústica: the version word, not "versión")
+        assert!(v("Song (Remastered 2011)").is_empty());
+        assert!(v("Song (feat. Someone)").is_empty());
+        assert!(v("Song").is_empty());
+    }
+    #[test]
+    fn picks_the_version() {
+        let items = vec![
+            serde_json::json!({"title": "Ahora Quien", "artist": "Marc Anthony", "ms": 300000}),
+            serde_json::json!({"title": "Ahora Quien (Salsa Version)", "artist": "Marc Anthony", "ms": 290000}),
+        ];
+        let b = super::best(&items, "Marc Anthony", "Ahora Quien - Salsa Version", 290000).unwrap();
+        assert_eq!(b["title"], "Ahora Quien (Salsa Version)");
+        let b = super::best(&items, "Marc Anthony", "Ahora Quien", 300000).unwrap();
+        assert_eq!(b["title"], "Ahora Quien");
+    }
 }

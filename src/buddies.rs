@@ -322,6 +322,7 @@ fn peer_router() -> Router {
                 .route("/peer/library", get(p_library))
                 .route("/peer/cover/{id}", get(p_cover))
                 .route("/peer/stream/{id}", get(p_stream))
+                .route("/peer/file/{id}", get(p_file))
                 .route("/peer/shared/{id}", get(p_shared_get).put(p_shared_put))
                 .route("/peer/session", get(p_session))
                 .route("/peer/session/add", post(p_session_add))
@@ -671,6 +672,128 @@ async fn p_stream(h: HeaderMap, AxPath(id): AxPath<String>, req: Request) -> Res
         Err(_) => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
     }
 }
+/// (v33) A song's own file, as it is (not the streaming copy): for "Download from <friend>".
+async fn p_file(h: HeaderMap, AxPath(id): AxPath<String>, req: Request) -> Response {
+    if who(&h).is_none() {
+        return deny();
+    }
+    let app = b().app.get().unwrap().clone();
+    let Some(src) = app.lib.read().tracks.get(&id).map(|t| t.path.clone()) else { return StatusCode::NOT_FOUND.into_response() };
+    let name = std::path::Path::new(&src).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    match ServeFile::new(&src).oneshot(req).await {
+        Ok(r) => {
+            let mut r = r.map(Body::new).into_response();
+            if let Ok(v) = header::HeaderValue::from_str(&pct(&name)) {
+                r.headers_mut().insert("x-name", v);
+            }
+            r
+        }
+        Err(_) => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
+    }
+}
+
+/// (v33) Songs being copied from friends: what, how far along, and how it ended.
+static SAVES: OnceLock<Mutex<Vec<Value>>> = OnceLock::new();
+fn saves() -> &'static Mutex<Vec<Value>> {
+    SAVES.get_or_init(Default::default)
+}
+async fn saves_get() -> Json<Value> {
+    Json(json!({ "saves": saves().lock().clone() }))
+}
+fn safe_part(s: &str) -> String {
+    let t: String = s.chars().map(|c| if r#"<>:"/\|?*"#.contains(c) || c.is_control() { '_' } else { c }).collect();
+    let t = t.trim().trim_end_matches('.').to_string();
+    if t.is_empty() { "Unknown".into() } else { t.chars().take(120).collect() }
+}
+/// (v33) Download songs from a friend: their own files, into your downloads folder
+/// (Artist/Album/file), one after another. Progress is in /api/buddy/saves.
+async fn f_save(AxPath(fid): AxPath<String>, Json(r): Json<Value>) -> Json<Value> {
+    let list = r["tracks"].as_array().cloned().unwrap_or_default();
+    let mut ids = vec![];
+    for t in &list {
+        let id = secret()[..10].to_string();
+        saves().lock().push(json!({ "id": id, "fid": fid, "tid": t["tid"], "title": t["title"], "artist": t["artist"], "album": t["album"], "pct": 0, "state": "waiting" }));
+        ids.push(id);
+    }
+    tokio::spawn(async move {
+        use futures_util::StreamExt;
+        for (t, id) in list.iter().zip(ids) {
+            let set = |k: &str, v: Value| {
+                if let Some(x) = saves().lock().iter_mut().find(|x| x["id"] == id.as_str()) {
+                    x[k] = v;
+                }
+            };
+            set("state", json!("getting"));
+            let tid = t["tid"].as_str().unwrap_or_default().to_string();
+            let resp = relay(fid.clone(), format!("/peer/file/{}", pct(&tid)), None).await;
+            if !resp.status().is_success() {
+                set("state", json!("failed"));
+                continue;
+            }
+            let total: u64 = resp.headers().get("content-length").and_then(|v| v.to_str().ok()).and_then(|v| v.parse().ok()).unwrap_or(0);
+            let name = resp.headers().get("x-name").and_then(|v| v.to_str().ok()).map(|v| percent_decode(v)).filter(|n| !n.is_empty()).unwrap_or_else(|| format!("{}.mp3", t["title"].as_str().unwrap_or("song")));
+            let dir = crate::online::engine::downloads_dir()
+                .join(safe_part(t["artist"].as_str().unwrap_or("Unknown")))
+                .join(safe_part(t["album"].as_str().filter(|a| !a.is_empty()).unwrap_or("Singles")));
+            let _ = std::fs::create_dir_all(&dir);
+            let out = dir.join(safe_part(&name));
+            let tmp = out.with_extension("part");
+            let Ok(mut f) = std::fs::File::create(&tmp) else {
+                set("state", json!("failed"));
+                continue;
+            };
+            let mut body = resp.into_body().into_data_stream();
+            let (mut got, mut ok) = (0u64, true);
+            while let Some(chunk) = body.next().await {
+                match chunk {
+                    Ok(c) => {
+                        use std::io::Write;
+                        if f.write_all(&c).is_err() {
+                            ok = false;
+                            break;
+                        }
+                        got += c.len() as u64;
+                        if total > 0 {
+                            set("pct", json!((got * 100 / total).min(99)));
+                        }
+                    }
+                    Err(_) => {
+                        ok = false;
+                        break;
+                    }
+                }
+            }
+            drop(f);
+            if ok && got > 0 && std::fs::rename(&tmp, &out).is_ok() {
+                set("pct", json!(100));
+                set("state", json!("done"));
+                set("path", json!(out.to_string_lossy()));
+            } else {
+                let _ = std::fs::remove_file(&tmp);
+                set("state", json!("failed"));
+            }
+        }
+    });
+    Json(json!({ "ok": true }))
+}
+fn percent_decode(s: &str) -> String {
+    let b = s.as_bytes();
+    let mut out = Vec::with_capacity(b.len());
+    let mut i = 0;
+    while i < b.len() {
+        if b[i] == b'%' && i + 2 < b.len() {
+            if let Ok(v) = u8::from_str_radix(&s[i + 1..i + 3], 16) {
+                out.push(v);
+                i += 3;
+                continue;
+            }
+        }
+        out.push(b[i]);
+        i += 1;
+    }
+    String::from_utf8_lossy(&out).into_owned()
+}
+
 async fn p_shared_get(h: HeaderMap, AxPath(id): AxPath<String>) -> Response {
     let Some(f) = who(&h) else { return deny() };
     let d = b().d.lock();
@@ -1351,6 +1474,8 @@ pub fn routes() -> Router<Arc<App>> {
         .route("/api/buddy/f/{fid}/react", post(react))
         .route("/api/buddy/f/{fid}/cover/{id}", get(f_cover))
         .route("/api/buddy/f/{fid}/stream/{id}", get(f_stream))
+        .route("/api/buddy/f/{fid}/save", post(f_save))
+        .route("/api/buddy/saves", get(saves_get))
         .route("/api/buddy/shared", post(shared_new))
         .route("/api/buddy/shared/{id}", axum::routing::put(shared_put).delete(shared_delete))
         .route("/api/buddy/session", get(session_get).post(session_set))
@@ -1570,7 +1695,7 @@ async fn relay_once(fid: String, path: String, range: Option<String>) -> Respons
             }
             let st = resp.status().as_u16();
             let mut out = Response::builder().status(st);
-            for k in ["content-type", "content-range", "accept-ranges", "cache-control"] {
+            for k in ["content-type", "content-range", "accept-ranges", "cache-control", "x-name"] {
                 if let Some(v) = resp.headers().get(k) {
                     out = out.header(k, v.clone());
                 }

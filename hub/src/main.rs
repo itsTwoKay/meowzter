@@ -13,8 +13,9 @@
 //!
 //! Settings (environment): HUB_ADDR (0.0.0.0:8080), HUB_DATA (./hub-data), HUB_PUBLIC_URL
 //! (https://your.domain, for links in emails and party links), HUB_TRUST_PROXY=1 (behind Caddy or
-//! nginx: take the client address from X-Forwarded-For), HUB_DOWNLOAD_URL (where the website's
-//! Download button goes), RESEND_API_KEY + HUB_MAIL_FROM (email; without them links go to the log).
+//! nginx: take the client address from X-Forwarded-For), HUB_GITHUB_REPO (owner/repo: the home page
+//! offers its latest release for Windows, macOS and Linux), HUB_DOWNLOAD_URL (a single download link
+//! instead), RESEND_API_KEY + HUB_MAIL_FROM (email; without them links go to the log).
 
 mod db;
 mod mail;
@@ -44,6 +45,8 @@ const MAX_FRAME: usize = 8 * 1024 * 1024;
 pub struct Config {
     pub public_url: String,
     pub download_url: String,
+    /// (v33) owner/repo on GitHub: the download page offers its latest release
+    pub repo: String,
     pub trust_proxy: bool,
     pub secure_cookie: bool,
 }
@@ -94,6 +97,7 @@ async fn main() {
         secure_cookie: public_url.starts_with("https://"),
         public_url,
         download_url: std::env::var("HUB_DOWNLOAD_URL").unwrap_or_default(),
+        repo: std::env::var("HUB_GITHUB_REPO").unwrap_or_default().trim().trim_start_matches("https://github.com/").trim_end_matches('/').to_string(),
         trust_proxy: std::env::var("HUB_TRUST_PROXY").is_ok_and(|v| v == "1"),
     };
     let conn = db::open(&dir).expect("open the database");
@@ -256,7 +260,7 @@ fn send_verify(hub: &Hub, user: i64, email: &str) {
 // ---------------------------------------------------------------- the website's account API
 
 async fn config(State(hub): S) -> Json<Value> {
-    Json(json!({ "download": hub.cfg.download_url, "public": hub.cfg.public_url }))
+    Json(json!({ "download": hub.cfg.download_url, "public": hub.cfg.public_url, "repo": hub.cfg.repo }))
 }
 
 async fn signup(State(hub): S, ConnectInfo(peer): ConnectInfo<SocketAddr>, h: HeaderMap, Json(r): Json<Value>) -> Response {

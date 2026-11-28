@@ -511,7 +511,7 @@ document.addEventListener('fullscreenchange', () => App.setFull(!!document.fulls
 /** Small motion helpers: a soft fade-up for text that changes, and an entrance for new views. */
 const Motion = {
   ease: 'cubic-bezier(.2,.9,.25,1)',
-  ok: () => !matchMedia('(prefers-reduced-motion: reduce)').matches,
+  ok: () => !lessMotion(),
   swap(el) { if (el && this.ok()) el.animate([{ opacity: 0, transform: 'translateY(5px)' }, { opacity: 1, transform: 'none' }], { duration: 320, easing: this.ease }); },
   enter(el) { if (el && this.ok()) el.animate([{ opacity: 0, transform: 'translateY(10px)' }, { opacity: 1, transform: 'none' }], { duration: 300, easing: this.ease }); },
 };

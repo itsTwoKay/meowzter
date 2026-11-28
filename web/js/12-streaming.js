@@ -6,7 +6,8 @@
 // =====================================================================
 const Stream = {
   kept: new Set(), metas: new Map(),
-  id(m) { return 'w:' + hashNum(`${norm(firstArtist(m.artist))}|${norm(slWords(m.title))}`).toString(36); },
+  // (v33) a version is its own song (the salsa one doesn't share a slot with the original)
+  id(m) { return 'w:' + hashNum(`${norm(firstArtist(m.artist))}|${recWords(m.title).join(' ')}`).toString(36); },
   /** A song as something the queue can hold: yours if you have it, else one that finds itself. */
   track(m) {
     const have = Have.song(m); if (have && !S.tracks[have]?.lazy) return have;
@@ -122,7 +123,7 @@ const Get = {
       const d = t?.webKey ? { key: t.webKey } : await api('/api/web/play', { body: { artist: w.artist, title: w.title, ms: w.ms || 0, src: t?.meta?.src || '', id: t?.meta?.wid || '', url: t?.meta?.url || '' } });
       const r = await api('/api/web/keep', { body: { key: d.key, artist: w.artist, title: w.title, album: w.album || '' } });
       Hist.add('dl', w.title, `${w.artist} · streamed copy`);
-      void r; this.rescan();
+      if (r?.path) ArtFill.paths([r.path]); else this.rescan(); // (v33) its cover inside it
     } catch (e) { Hist.add('fail', `Couldn’t get “${w.title}”`, e.message); }
     this.web.delete(k); DlMark.soon();
   },

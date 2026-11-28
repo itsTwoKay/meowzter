@@ -643,6 +643,37 @@ async fn backdrop(State(app): S, AxPath(id): AxPath<String>) -> Response {
     }
 }
 
+/// (v33) Downloaded songs get their folder's cover inside them (one is found when the folder has none).
+/// Takes track ids or file paths; works in the background, then rescans those folders.
+async fn art_fill(State(app): S, Json(r): Json<Value>) -> Json<Value> {
+    let mut dirs: std::collections::BTreeSet<PathBuf> = Default::default();
+    {
+        let lib = app.lib.read();
+        for id in r["ids"].as_array().into_iter().flatten().filter_map(|x| x.as_str()) {
+            if let Some(t) = lib.tracks.get(id) {
+                if let Some(d) = Path::new(&t.path).parent() {
+                    dirs.insert(d.to_path_buf());
+                }
+            }
+        }
+    }
+    for p in r["paths"].as_array().into_iter().flatten().filter_map(|x| x.as_str()) {
+        let p = Path::new(p);
+        if let Some(d) = if p.is_dir() { Some(p) } else { p.parent() } {
+            dirs.insert(d.to_path_buf());
+        }
+    }
+    let n = dirs.len();
+    tokio::task::spawn_blocking(move || {
+        let mut changed = 0;
+        for d in &dirs {
+            changed += crate::online::fill_folder_art(d);
+        }
+        changed
+    });
+    Json(json!({ "folders": n }))
+}
+
 #[derive(Deserialize)]
 struct ColorsQ {
     ids: Option<String>,
@@ -1488,6 +1519,7 @@ pub async fn run(opts: Options, ready: Option<std::sync::mpsc::Sender<String>>) 
         .route("/api/lookup/release", get(lookup_release))
         .route("/api/lookup/imgsize", get(lookup_imgsize))
         .route("/api/colors", get(colors_get))
+        .route("/api/art/fill", post(art_fill))
         .route("/api/backdrop/{id}", get(backdrop))
         .route("/api/rate/{id}", post(rate))
         .route("/api/played/{id}", post(played))

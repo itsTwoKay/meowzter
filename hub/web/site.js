@@ -41,26 +41,45 @@ async function loadMe() { try { ME = await api('/api/me'); } catch { ME = null; 
 // ---------------------------------------------------------------- views
 
 const V = {};
-V['/'] = () => {
+/* (v33) The home page is the download page: the build for this computer up front (from the newest
+   release on GitHub), the others beside it, and what Meowzter is underneath. */
+const OS = (() => { const u = navigator.userAgent; return /Windows/i.test(u) ? 'win' : /Mac OS X|Macintosh/i.test(u) ? 'mac' : /Linux|X11/i.test(u) ? 'linux' : 'win'; })();
+const BUILDS = { win: ['Windows', 'cdshelf-windows-x64.zip', 'Windows 10 and 11, 64-bit'], mac: ['macOS', 'cdshelf-macos-arm64.zip', 'Apple silicon'], linux: ['Linux', 'cdshelf-linux-x64.zip', 'x86-64'] };
+const dlUrl = (k) => (CFG.repo ? `https://github.com/${CFG.repo}/releases/latest/download/${BUILDS[k][1]}` : CFG.download || '');
+V['/'] = async () => {
+  const has = !!(CFG.repo || CFG.download);
+  const others = Object.keys(BUILDS).filter((k) => k !== OS);
   view.innerHTML = `
-  <section class="hero">
-    <div>
-      <h1>Your music.<br>Your friends.<br>Same song.</h1>
-      <p>Meowzter plays the music on your computer. An account here lets friends find you, see what you're playing and listen along, from anywhere.</p>
-      <div class="actions">
-        <a class="btn solid" href="/open">Open Meowzter</a>
-        ${ME ? '' : '<a class="btn" href="/signup">Create account</a>'}
-        ${CFG.download ? `<a class="btn" href="${esc(CFG.download)}" rel="noopener">Download</a>` : ''}
-      </div>
-    </div>
-    <div class="stack" aria-hidden="true"><div class="cd"></div><div class="cd"></div></div>
+  <section class="dl-hero">
+    <div class="dl-disc" aria-hidden="true"><div class="cd"></div></div>
+    <h1>Meowzter</h1>
+    <p class="dl-sub">Your music library, your friends, the same song at the same moment.</p>
+    ${has ? `<a class="btn solid dl-main" href="${esc(dlUrl(OS))}" rel="noopener">${dlIcon}<span>Download for ${BUILDS[OS][0]}</span></a>
+      <p class="dl-meta" id="dlMeta">${BUILDS[OS][2]}</p>
+      ${CFG.repo ? `<p class="dl-other">${others.map((k) => `<a href="${esc(dlUrl(k))}" rel="noopener">${BUILDS[k][0]}</a>`).join(' · ')} · <a href="https://github.com/${esc(CFG.repo)}/releases" rel="noopener">All versions</a> · <a href="https://github.com/${esc(CFG.repo)}" rel="noopener">Source</a></p>` : ''}`
+      : '<p class="dl-meta">Downloads aren’t set up on this Hub yet.</p>'}
+    <div class="actions dl-second"><a class="btn" href="/open">Already have it? Open Meowzter</a>${ME ? '' : '<a class="btn" href="/signup">Create account</a>'}</div>
+  </section>
+  <section class="dl-steps">
+    <div><b>1</b><span>Download and unzip it, then open the app inside.</span></div>
+    <div><b>2</b><span>Point it at your music folder. Everything stays on your computer.</span></div>
+    <div><b>3</b><span>Sign in under Settings → Account to find friends by username.</span></div>
   </section>
   <section class="features">
-    <div><b>Runs on your computer</b><span>Your library stays yours. Open it here in the browser or in the app.</span></div>
+    <div><b>Runs on your computer</b><span>Your library stays yours. Open it in its own window or right here in the browser.</span></div>
     <div><b>Friends by username</b><span>No codes, no router settings. Requests reach them wherever they are.</span></div>
     <div><b>Listen together</b><span>Share a party link. Everyone hears the same song at the same moment.</span></div>
   </section>`;
+  // the newest version, how big it is, and when it came out
+  if (CFG.repo) {
+    try {
+      const r = await (await fetch(`https://api.github.com/repos/${CFG.repo}/releases/latest`)).json();
+      const a = (r.assets || []).find((x) => x.name === BUILDS[OS][1]);
+      const m = $('#dlMeta'); if (m && r.tag_name) m.textContent = `${r.tag_name} · ${BUILDS[OS][2]}${a ? ` · ${(a.size / 1048576).toFixed(0)} MB` : ''} · ${new Date(r.published_at).toLocaleDateString()}`;
+    } catch { /* the plain line stays */ }
+  }
 };
+const dlIcon = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 4v11M7 10.5l5 5 5-5M5 20h14"/></svg>';
 
 V['/signup'] = () => {
   let withEmail = true;

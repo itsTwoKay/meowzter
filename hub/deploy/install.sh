@@ -2,7 +2,8 @@
 # Sets up Meowzter Hub on a fresh Ubuntu 24.04 (or Debian 13) server. Run as root, from the folder
 # with the meowzter-hub binary:   sudo bash install.sh hub.example.com
 set -euo pipefail
-DOMAIN="${1:?Usage: sudo bash install.sh your.domain}"
+DOMAIN="${1:?Usage: sudo bash install.sh your.domain [github-owner/repo]}"
+REPO="${2:-}"
 HERE="$(cd "$(dirname "$0")" && pwd)"
 BIN="$HERE/meowzter-hub"; [ -f "$BIN" ] || BIN="$HERE/../meowzter-hub"
 [ -f "$BIN" ] || { echo "Put the meowzter-hub binary next to this script first."; exit 1; }
@@ -23,7 +24,9 @@ HUB_ADDR=127.0.0.1:8080
 HUB_DATA=/var/lib/meowzter-hub
 HUB_PUBLIC_URL=https://$DOMAIN
 HUB_TRUST_PROXY=1
-# Where the website's Download button goes (leave empty to hide it)
+# The GitHub repository whose newest release the home page offers (owner/repo)
+HUB_GITHUB_REPO=$REPO
+# Or one download link instead (leave both empty to hide the download)
 HUB_DOWNLOAD_URL=
 # Email for password resets (optional). Without these, reset links are written to the log:
 #   journalctl -u meowzter-hub

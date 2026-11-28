@@ -217,12 +217,17 @@ const TrackOrder = {
 };
 const DnD = {
   ids: null, fromQ: null, active: false, peeked: false, gapAt: -1,
+  /** (v33) What follows the pointer: a small label right by it (the browser's own picture of a whole
+      row drifts away from the pointer on scaled screens). */
+  ghost(e, label) {
+    const g = h('div', { class: 'drag-ghost' }, h('span', { class: 'drag-ghost-disc' }), label);
+    document.body.append(g); e.dataTransfer.setDragImage(g, 18, 18); setTimeout(() => g.remove(), 0);
+  },
   start(e, ids, label, fromQ = null) {
     this.ids = ids; this.fromQ = fromQ; this.active = true; this.gapAt = -1;
     e.dataTransfer.setData('text/x-tracks', JSON.stringify(ids));
     e.dataTransfer.effectAllowed = fromQ != null ? 'move' : 'copyMove';
-    const g = h('div', { class: 'drag-ghost' }, h('span', { class: 'drag-ghost-disc' }), label);
-    document.body.append(g); e.dataTransfer.setDragImage(g, 18, 18); setTimeout(() => g.remove(), 0);
+    this.ghost(e, label);
     document.body.classList.add('dragging-tracks');
     if (fromQ != null) setTimeout(() => Q.list.querySelector(`[data-q="${fromQ}"]`)?.classList.add('lifted'), 0);
   },
