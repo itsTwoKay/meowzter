@@ -25,6 +25,7 @@ const Buddies = {
   },
   start() {
     this.load().then(() => this.profilesSoon());
+    this.watchShared();
     setInterval(() => this.profilesSoon(), 300000);
     setInterval(() => { if (!document.hidden || this.along) this.load(); }, 5000);
     setInterval(() => this.pub(), 15000);
@@ -438,7 +439,11 @@ const Buddies = {
     const s = this.shared().find((x) => x.id === id); if (!s) return null;
     const owner = s.owner ? this.friend(s.owner)?.name || 'a friend' : 'you';
     const names = [owner === 'you' ? this.me().name : owner, ...s.members.map((m) => (m === this.me().id ? this.me().name : this.friend(m)?.name)).filter(Boolean)];
-    return { id: s.id, name: s.name, service: 'shared', kind: 'playlist', owner: [...new Set(names)].join(', '), image: s.image || '', note: s.sp ? 'Kept in step with Spotify' : '', tracks: s.tracks.map((t) => ({ ...t, thumb: t.thumb || (t.peer?.aid && t.peer.fid !== this.me().id ? `/api/buddy/f/${t.peer.fid}/cover/${t.peer.aid}` : t.peer?.aid ? coverUrl(S.albumById.get(t.peer.aid), true) || '' : t.image || '') })), sp: s.sp, mine: !s.owner };
+    // (v37) songs that arrived while you had it open light up for a moment
+    const seen = (this._seen ||= new Map()), was = seen.get(id), now = new Set(s.tracks.map((t) => t.k).filter(Boolean)), fresh = (this._fresh ||= new Map());
+    seen.set(id, now);
+    if (was) for (const k of now) if (!was.has(k)) fresh.set(k, Date.now() + 2400);
+    return { id: s.id, name: s.name, service: 'shared', kind: 'playlist', owner: [...new Set(names)].join(', '), image: s.image || '', note: s.sp ? 'Kept in step with Spotify' : '', last: s.last, tracks: s.tracks.map((t) => ({ ...t, fresh: (fresh.get(t.k) || 0) > Date.now(), thumb: t.thumb || (t.peer?.aid && t.peer.fid !== this.me().id ? `/api/buddy/f/${t.peer.fid}/cover/${t.peer.aid}` : t.peer?.aid ? coverUrl(S.albumById.get(t.peer.aid), true) || '' : t.image || '') })), sp: s.sp, mine: !s.owner };
   },
   open(id) { if (SlskTab.on) SlskTab.hide(); if (TagTab.on) TagTab.hide(); if (Stage.open) Stage.hide(); Tabs.open({ source: { kind: 'shared', id }, view: 'songs' }); },
   async saveShared(id, tracks) {
@@ -449,12 +454,52 @@ const Buddies = {
     if (s.sp) this.mirror(id, true);
     renderSide();
   },
+  /** (v37) A change by song, made where the playlist is kept, so friends editing at the same time
+      don't undo each other: add, remove, move, name. It shows here at once and comes back confirmed. */
+  async editShared(id, ops) {
+    const s = this.shared().find((x) => x.id === id); if (!s) return;
+    const key = () => Math.random().toString(36).slice(2, 12);
+    for (const o of ops) {
+      if (o.op === 'add') { o.items = o.items.map((t) => ({ ...t, k: t.k || key() })); const at = o.before ? s.tracks.findIndex((t) => t.k === o.before) : -1; s.tracks.splice(at < 0 ? s.tracks.length : at, 0, ...o.items); }
+      if (o.op === 'remove') { const ks = new Set([].concat(o.k)); s.tracks = s.tracks.filter((t) => !ks.has(t.k)); }
+      if (o.op === 'move') { const ks = [].concat(o.k), mv = ks.map((k) => s.tracks.find((t) => t.k === k)).filter(Boolean); s.tracks = s.tracks.filter((t) => !ks.includes(t.k)); const at = o.before ? s.tracks.findIndex((t) => t.k === o.before) : -1; s.tracks.splice(at < 0 ? s.tracks.length : at, 0, ...mv); }
+    }
+    this.sharedRedraw(id);
+    const out = await api(`/api/buddy/shared/${id}`, { method: 'PUT', body: { ops } }).catch((e) => (toast.err(e.message), null));
+    if (out) { Object.assign(s, out); this.sharedRedraw(id); }
+    if (s.sp) this.mirror(id, true);
+  },
+  sharedRedraw(id) {
+    renderSide();
+    if (S.source.kind === 'shared' && S.source.id === id && !TagTab.on && !SlskTab.on && !ListSort.cur) { const y = $('#main').scrollTop; renderMain(); $('#main').scrollTop = y; }
+  },
+  /** While a shared playlist is open: say you're here, see who else is, and catch changes within a
+      couple of seconds. */
+  watchShared() {
+    clearInterval(this._hereT);
+    const go = async () => {
+      if (S.source.kind !== 'shared' || document.hidden) return;
+      const id = S.source.id, s = this.shared().find((x) => x.id === id); if (!s) return;
+      const r = await api(`/api/buddy/shared/${id}/here`, { method: 'POST' }).catch(() => null); if (!r || S.source.id !== id) return;
+      this.here = { id, names: r.here || [] };
+      if (r.v !== s.v) { await this.load(); this.sharedRedraw(id); } else this.hereLine();
+    };
+    this._hereT = setInterval(go, 2000); go();
+  },
+  hereLine() {
+    const el = $('#splHere'); if (!el) return;
+    const s = this.shared().find((x) => x.id === S.source.id), names = this.here?.id === S.source.id ? this.here.names : [];
+    const ago = (t) => { const d = Date.now() / 1000 - t; return d < 60 ? 'just now' : d < 3600 ? `${Math.round(d / 60)} min ago` : d < 86400 ? `${Math.round(d / 3600)} h ago` : `${Math.round(d / 86400)} d ago`; };
+    const who = names.length ? `<span class="here-dot"></span>${esc(names.length === 1 ? names[0] : names.slice(0, -1).join(', ') + ' and ' + names.at(-1))} ${names.length === 1 ? 'is' : 'are'} here too` : '';
+    const last = s?.last?.by ? `${esc(s.last.by === this.me().name ? 'You' : s.last.by)} ${esc(s.last.what)} · ${ago(s.last.at)}` : '';
+    el.innerHTML = [who, last].filter(Boolean).join('<span class="sep">·</span>');
+  },
   addShared(id, ids, sp) {
     const s = this.shared().find((x) => x.id === id); if (!s) return;
     const me = this.me().name;
     const add = [...(ids || []).map((i) => this.desc(S.tracks[i])).filter(Boolean), ...(sp || []).map((t) => ({ artist: t.artist, title: t.title, album: t.album || '', ms: t.ms || 0 }))].map((d) => ({ ...d, by: me }));
     if (!add.length) return;
-    this.saveShared(id, [...s.tracks, ...add]);
+    this.editShared(id, [{ op: 'add', items: add }]);
     toast(`Added ${add.length === 1 ? `“${add[0].title}”` : `${add.length} songs`} to “${s.name}”`);
   },
   async newShared(members = [], ids = []) {

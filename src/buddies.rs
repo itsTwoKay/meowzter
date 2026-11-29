@@ -110,6 +110,9 @@ pub struct Shared {
     pub sp: String,
     #[serde(default)]
     pub image: String,
+    /// (v37) the last change: who, what, when
+    #[serde(default)]
+    pub last: Value,
 }
 /// What friends see of you: a few words, your colour, your Soulseek name, and three pictures (kept
 /// as files beside friends.json: a picture, a banner, and one for the full-screen view).
@@ -324,6 +327,8 @@ fn peer_router() -> Router {
                 .route("/peer/stream/{id}", get(p_stream))
                 .route("/peer/file/{id}", get(p_file))
                 .route("/peer/shared/{id}", get(p_shared_get).put(p_shared_put))
+                .route("/peer/shared/{id}/push", post(p_shared_push))
+                .route("/peer/shared/{id}/here", post(p_shared_here))
                 .route("/peer/session", get(p_session))
                 .route("/peer/session/add", post(p_session_add))
                 .route("/peer/profile", get(p_profile))
@@ -807,14 +812,186 @@ async fn p_shared_put(h: HeaderMap, AxPath(id): AxPath<String>, Json(r): Json<Va
     let out = {
         let mut d = b().d.lock();
         let Some(s) = d.shared.iter_mut().find(|s| s.id == id && s.owner.is_empty() && s.members.contains(&f.id)) else { return StatusCode::NOT_FOUND.into_response() };
-        if let Some(t) = r["tracks"].as_array() {
+        if let Some(ops) = r["ops"].as_array() {
+            apply_ops(s, ops, &f.name);
+            s.v += 1;
+        } else if let Some(t) = r["tracks"].as_array() {
             s.tracks = t.iter().take(5000).cloned().collect();
+            key_items(&mut s.tracks);
+            s.last = json!({ "by": f.name, "what": "changed it", "at": now() });
             s.v += 1;
         }
         json!(s)
     };
     save();
+    push_shared(&id, &f.id);
     Json(out).into_response()
+}
+// ---- (v37) shared playlists, edited together live. Every song in one has a key, and a change is made
+// by song (add these, take out that one, move this one before that one) where the real copy is kept,
+// so two friends adding at the same moment both land. The keeper sends the new list to everyone at
+// once, and whoever has it open asks every couple of seconds who else is looking.
+fn key_items(ts: &mut [Value]) {
+    for t in ts.iter_mut() {
+        if t.is_object() && t["k"].as_str().is_none_or(str::is_empty) {
+            t["k"] = json!(secret()[..10].to_string());
+        }
+    }
+}
+fn apply_ops(s: &mut Shared, ops: &[Value], by: &str) {
+    let keys = |v: &Value| -> Vec<String> {
+        match v {
+            Value::String(k) => vec![k.clone()],
+            Value::Array(a) => a.iter().filter_map(|x| x.as_str().map(String::from)).collect(),
+            _ => vec![],
+        }
+    };
+    let mut said = vec![];
+    for op in ops {
+        match op["op"].as_str().unwrap_or("") {
+            "add" => {
+                let mut items: Vec<Value> = op["items"].as_array().cloned().unwrap_or_default().into_iter().filter(Value::is_object).take(500).collect();
+                key_items(&mut items);
+                let n = items.len();
+                let at = op["before"].as_str().and_then(|k| s.tracks.iter().position(|t| t["k"] == k)).unwrap_or(s.tracks.len());
+                for (i, it) in items.into_iter().enumerate() {
+                    s.tracks.insert(at + i, it);
+                }
+                s.tracks.truncate(5000);
+                if n > 0 {
+                    said.push(if n == 1 { "added a song".to_string() } else { format!("added {n} songs") });
+                }
+            }
+            "remove" => {
+                let ks = keys(&op["k"]);
+                let before = s.tracks.len();
+                s.tracks.retain(|t| !ks.iter().any(|k| t["k"] == k.as_str()));
+                let n = before - s.tracks.len();
+                if n > 0 {
+                    said.push(if n == 1 { "took out a song".to_string() } else { format!("took out {n} songs") });
+                }
+            }
+            "move" => {
+                let ks = keys(&op["k"]);
+                let mut moving = vec![];
+                for k in &ks {
+                    if let Some(i) = s.tracks.iter().position(|t| t["k"] == k.as_str()) {
+                        moving.push(s.tracks.remove(i));
+                    }
+                }
+                if moving.is_empty() {
+                    continue;
+                }
+                let at = op["before"].as_str().and_then(|k| s.tracks.iter().position(|t| t["k"] == k)).unwrap_or(s.tracks.len());
+                for (i, it) in moving.into_iter().enumerate() {
+                    s.tracks.insert(at + i, it);
+                }
+                said.push("changed the order".to_string());
+            }
+            "name" => {
+                if let Some(n) = op["name"].as_str().map(clean_name).filter(|n| !n.is_empty()) {
+                    s.name = n;
+                    said.push("renamed it".to_string());
+                }
+            }
+            _ => {}
+        }
+    }
+    key_items(&mut s.tracks);
+    if !said.is_empty() {
+        s.last = json!({ "by": by, "what": said.join(", "), "at": now() });
+    }
+}
+/// Ours changed: everyone it's shared with gets the new list now (not at their next check).
+fn push_shared(id: &str, skip: &str) {
+    let (body, members) = {
+        let d = b().d.lock();
+        let Some(s) = d.shared.iter().find(|s| s.id == id && s.owner.is_empty()) else { return };
+        (json!(s), s.members.clone())
+    };
+    for m in members.into_iter().filter(|m| m != skip) {
+        let (body, path) = (body.clone(), format!("/peer/shared/{id}/push"));
+        std::thread::spawn(move || {
+            let _ = call(&m, "POST", &path, Some(&body));
+        });
+    }
+}
+async fn p_shared_push(h: HeaderMap, AxPath(id): AxPath<String>, Json(r): Json<Value>) -> Response {
+    let Some(f) = who(&h) else { return deny() };
+    let Ok(mut s) = serde_json::from_value::<Shared>(r) else { return StatusCode::BAD_REQUEST.into_response() };
+    {
+        let mut d = b().d.lock();
+        let ours = d.shared.iter().any(|x| x.id == id && x.owner == f.id) || s.members.contains(&d.id);
+        if s.id != id || !ours {
+            return StatusCode::NOT_FOUND.into_response();
+        }
+        s.owner = f.id.clone();
+        d.shared.retain(|x| !(x.id == id && x.owner == f.id));
+        d.shared.push(s);
+    }
+    save();
+    Json(json!({ "ok": true })).into_response()
+}
+/// Who has a shared playlist open right now (by name), as its keeper knows.
+static HERE: std::sync::LazyLock<Mutex<HashMap<String, HashMap<String, u64>>>> = std::sync::LazyLock::new(Default::default);
+fn here_now(id: &str, name: &str) -> Vec<String> {
+    let t = now();
+    let mut h = HERE.lock();
+    let m = h.entry(id.to_string()).or_default();
+    if !name.is_empty() {
+        m.insert(name.to_string(), t);
+    }
+    m.retain(|_, at| t < *at + 8);
+    let mut v: Vec<String> = m.keys().cloned().collect();
+    v.sort();
+    v
+}
+async fn p_shared_here(h: HeaderMap, AxPath(id): AxPath<String>) -> Response {
+    let Some(f) = who(&h) else { return deny() };
+    let v = {
+        let d = b().d.lock();
+        match d.shared.iter().find(|s| s.id == id && s.owner.is_empty() && s.members.contains(&f.id)) {
+            Some(s) => s.v,
+            None => return StatusCode::NOT_FOUND.into_response(),
+        }
+    };
+    Json(json!({ "v": v, "here": here_now(&id, &f.name) })).into_response()
+}
+/// The page has a shared playlist open: say so, and hear who else has, and whether it changed.
+async fn shared_here(AxPath(id): AxPath<String>) -> Response {
+    let (owner, mine_v, me) = {
+        let d = b().d.lock();
+        let Some(s) = d.shared.iter().find(|s| s.id == id) else { return StatusCode::NOT_FOUND.into_response() };
+        (s.owner.clone(), s.v, d.name.clone())
+    };
+    if owner.is_empty() {
+        let here: Vec<String> = here_now(&id, &me).into_iter().filter(|n| *n != me).collect();
+        return Json(json!({ "v": mine_v, "here": here })).into_response();
+    }
+    let (o2, id2) = (owner.clone(), id.clone());
+    let res = tokio::task::spawn_blocking(move || -> Option<Value> {
+        let v = call(&o2, "POST", &format!("/peer/shared/{id2}/here"), Some(&json!({}))).ok()?;
+        // missed a change (they couldn't reach us): fetch it now
+        if v["v"].as_u64().is_some_and(|x| x != mine_v) {
+            if let Ok(full) = call(&o2, "GET", &format!("/peer/shared/{id2}"), None) {
+                if let Ok(mut s) = serde_json::from_value::<Shared>(full) {
+                    s.owner = o2.clone();
+                    let mut d = b().d.lock();
+                    d.shared.retain(|x| !(x.id == s.id && x.owner == o2));
+                    d.shared.push(s);
+                    drop(d);
+                    save();
+                }
+            }
+        }
+        Some(v)
+    })
+    .await
+    .ok()
+    .flatten();
+    let v = b().d.lock().shared.iter().find(|s| s.id == id).map(|s| s.v).unwrap_or(mine_v);
+    let here: Vec<String> = res.as_ref().and_then(|r| r["here"].as_array().cloned()).unwrap_or_default().iter().filter_map(|x| x.as_str().map(String::from)).filter(|n| *n != me).collect();
+    Json(json!({ "v": v, "here": here, "reach": res.is_some() })).into_response()
 }
 async fn p_session(h: HeaderMap) -> Response {
     let Some(f) = who(&h) else { return deny() };
@@ -1478,6 +1655,7 @@ pub fn routes() -> Router<Arc<App>> {
         .route("/api/buddy/saves", get(saves_get))
         .route("/api/buddy/shared", post(shared_new))
         .route("/api/buddy/shared/{id}", axum::routing::put(shared_put).delete(shared_delete))
+        .route("/api/buddy/shared/{id}/here", post(shared_here))
         .route("/api/buddy/session", get(session_get).post(session_set))
         .route("/api/buddy/listen", post(listen_to))
         .route("/api/buddy/session/add", post(session_add))
@@ -2110,7 +2288,10 @@ async fn shared_new(Json(r): Json<Value>) -> Json<Value> {
         v: 1,
         sp: String::new(),
         image: r["image"].as_str().unwrap_or("").to_string(),
+        last: Value::Null,
     };
+    let mut s = s;
+    key_items(&mut s.tracks);
     let out = json!(s);
     b().d.lock().shared.push(s);
     save();
@@ -2121,7 +2302,7 @@ async fn shared_put(AxPath(id): AxPath<String>, Json(r): Json<Value>) -> Respons
     let owner = b().d.lock().shared.iter().find(|s| s.id == id).map(|s| s.owner.clone());
     let Some(owner) = owner else { return StatusCode::NOT_FOUND.into_response() };
     if !owner.is_empty() {
-        let body = json!({ "tracks": r["tracks"] });
+        let body = json!({ "tracks": r["tracks"], "ops": r["ops"] });
         let (o2, id2) = (owner.clone(), id.clone());
         return match tokio::task::spawn_blocking(move || call(&o2, "PUT", &format!("/peer/shared/{id2}"), Some(&body))).await {
             Ok(Ok(v)) => {
@@ -2143,9 +2324,14 @@ async fn shared_put(AxPath(id): AxPath<String>, Json(r): Json<Value>) -> Respons
     }
     let out = {
         let mut d = b().d.lock();
+        let me = d.name.clone();
         let Some(s) = d.shared.iter_mut().find(|s| s.id == id && s.owner.is_empty()) else { return StatusCode::NOT_FOUND.into_response() };
+        if let Some(ops) = r["ops"].as_array() {
+            apply_ops(s, ops, &me);
+        }
         if let Some(t) = r["tracks"].as_array() {
             s.tracks = t.clone();
+            key_items(&mut s.tracks);
         }
         if let Some(n) = r["name"].as_str() {
             s.name = clean_name(n);
@@ -2160,6 +2346,7 @@ async fn shared_put(AxPath(id): AxPath<String>, Json(r): Json<Value>) -> Respons
         json!(s)
     };
     save();
+    push_shared(&id, "");
     Json(out).into_response()
 }
 async fn shared_delete(AxPath(id): AxPath<String>) -> Json<Value> {

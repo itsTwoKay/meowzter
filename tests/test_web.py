@@ -67,6 +67,35 @@ async def browser():
         ph = await signed_in(False, viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True)
         check("phone: phone layout", await ph.evaluate("document.documentElement.classList.contains('phone') && getComputedStyle(document.querySelector('.phone-nav')).display !== 'none'"))
         check("phone: two albums across", await ph.evaluate("cdshelf.Grid.cols") == 2)
+        # (v37) on the home screen: the page names its manifest, which has the icons
+        man = await ph.evaluate("fetch(document.querySelector('link[rel=manifest]').href).then(r => r.json())")
+        check("install: manifest", man.get("display") == "standalone" and man.get("start_url") == "/app/" and len(man.get("icons", [])) >= 2)
+        check("install: icon", await ph.evaluate("fetch('/app/icon-512.png').then(r => r.ok && r.headers.get('content-type') === 'image/png')"))
+        check("install: lock-screen progress", await ph.evaluate("typeof navigator.mediaSession?.setPositionState === 'function'"))
+        # (v37) keep an album on this device, then play it with the computer gone
+        await ph.evaluate("cdshelf.Keep.keep(cdshelf.S.albums[0])")
+        check("offline: album kept", await ph.evaluate("cdshelf.Keep.has(cdshelf.S.albums[0].id) && cdshelf.Keep.bytes > 0"))
+        n = await ph.evaluate("caches.open('mz-keep').then(c => c.keys()).then(k => k.filter(r => r.url.includes('/api/stream/')).length)")
+        check("offline: songs in the browser", n == len(await ph.evaluate("cdshelf.S.albums[0].tracks")), n)
+        procs[1].terminate(); procs[1].wait(10); await ph.wait_for_timeout(1500)
+        await ph.goto(HUB + "/app/")
+        try: await ph.wait_for_selector("[data-ws=offline]", timeout=45000)
+        except Exception:
+            await ph.screenshot(path=f"{T}/offline-fail.png"); print("screen:", await ph.evaluate("document.querySelector('#webScreen')?.innerText"), await ph.evaluate("window.cdshelf?.WebLink.mode")); raise
+        await ph.click("[data-ws=offline]")
+        await ph.wait_for_function("window.cdshelf && cdshelf.S.albums.length > 0", timeout=20000)
+        check("offline: just what's kept", await ph.evaluate("cdshelf.WebLink.mode") == "offline" and await ph.evaluate("cdshelf.S.albums.length") == 1)
+        await ph.evaluate("cdshelf.P.playList(cdshelf.S.albums[0].tracks, 0)")
+        try: await ph.wait_for_function("cdshelf.P.audio.currentTime > 0.5", timeout=15000)
+        except Exception: pass
+        await ph.evaluate("cdshelf.P.seek(3)"); await ph.wait_for_timeout(800)
+        check("offline: plays and seeks", await ph.evaluate("cdshelf.P.audio.currentTime") > 3)
+        await ph.evaluate("cdshelf.P.pause()")
+        # and with no internet at all: the app itself opens from the browser
+        await ph.context.set_offline(True)
+        await ph.goto(HUB + "/app/")
+        await ph.wait_for_selector("[data-ws=offline]", timeout=30000)
+        check("offline: opens with no internet", True)
         await b.close()
 
 try:

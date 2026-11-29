@@ -191,9 +191,11 @@ const Settings = {
           <label class="check"><input type="checkbox" id="gaplessIn" ${Gapless.on ? 'checked' : ''}> Gapless playback</label>
           <label class="check"><input type="checkbox" id="trimIn" ${Gapless.trim ? 'checked' : ''}> Trim the silence at the start of MP3s</label>
           <div class="set-grid" style="margin-top:10px"><span>Even out loudness</span><div class="seg">${[['off', 'Off'], ['album', 'By album'], ['track', 'By song']].map(([k, l]) => `<button data-normset="${k}" aria-pressed="${Norm.mode() === k}">${l}</button>`).join('')}</div></div>
+          <label class="check" style="margin-top:10px"><input type="checkbox" id="smoothSet" ${LS.get('smoothFades', true) !== false ? 'checked' : ''}> Fade in and out when pausing and skipping</label>
           <div class="set-grid" style="margin-top:10px"><span>Crossfade</span><div class="xf-row"><input type="range" id="xfSet" min="0" max="12" step="1" value="${+LS.get('xfade', 0) || 0}"><output id="xfOut">${+LS.get('xfade', 0) ? `${+LS.get('xfade', 0)} s` : 'Off'}</output></div></div>
           <div class="set-grid" style="margin-top:10px"><span>Shuffle</span><div class="seg"><button data-smartset="1" aria-pressed="${SmartShuffle.on()}">Smart</button><button data-smartset="0" aria-pressed="${!SmartShuffle.on()}">Plain</button></div></div>
 </section>
+        ${Keep.ok ? '<section class="set-sec" id="setKeep"><h3>On this device</h3><div id="keepBox"></div></section>' : ''}
         <section class="set-sec" id="setEq"><h3>Equalizer</h3><div id="eqSetBox"></div></section>
         <section class="set-sec" id="setDock"><h3>Player bar</h3><p class="muted set-note">The buttons on the right of the player bar: turn them on or off, and drag them into the order you like.</p><div id="dockSetBox">${DockBtns.settingsHtml()}</div></section>
         <section class="set-sec" id="setLook"><h3>Appearance</h3>
@@ -237,10 +239,11 @@ const Settings = {
           <kbd>Q</kbd><span>Queue</span><kbd>Ctrl T · Ctrl W</kbd><span>New tab · close tab</span><kbd>Ctrl Tab</kbd><span>Next tab</span><kbd>Alt ← →</kbd><span>Back · forward</span><kbd>L</kbd><span>Lyrics (full view)</span><kbd>F11 · F</kbd><span>Full screen</span><kbd>V</kbd><span>Equalizer</span><kbd>S</kbd><span>Shuffle</span><kbd>R</kbd><span>Repeat</span><kbd>M</kbd><span>Mute</span><kbd>Esc</kbd><span>Close</span></div></section>
       </div></div></div>`;
     this.renderRoots();
+    Keep.draw();
     EqUI.mount($('#eqSetBox'), true); DockBtns.wire($('#dockSetBox'));
     Conns.render();
     HubUI.render();
-    if (section) requestAnimationFrame(() => $({ account: '#setAccount', eq: '#setEq', dock: '#setDock', folders: '#setFolders', spotify: '#setSpotify', downloads: '#setDownloads', hidden: '#setHidden', remote: '#setRemote', scrobble: '#setScrobble', about: '#setAbout', backup: '#setBackup', keyboard: '#setKeys', appearance: '#setLook', slsk: '#setSlsk' }[section] || '#setSlsk')?.scrollIntoView({ block: 'start' }));
+    if (section) requestAnimationFrame(() => $({ account: '#setAccount', eq: '#setEq', keep: '#setKeep', dock: '#setDock', folders: '#setFolders', spotify: '#setSpotify', downloads: '#setDownloads', hidden: '#setHidden', remote: '#setRemote', scrobble: '#setScrobble', about: '#setAbout', backup: '#setBackup', keyboard: '#setKeys', appearance: '#setLook', slsk: '#setSlsk' }[section] || '#setSlsk')?.scrollIntoView({ block: 'start' }));
     api('/api/datadir').then((d) => { const el = $('#dataDir'); if (el) el.textContent = d.path; }).catch(() => {});
     $('#importIn').onchange = (e) => { const f = e.target.files[0]; if (f) this.importBackup(f); };
     const w = $('#setWrap');
@@ -265,6 +268,7 @@ const Settings = {
     w.addEventListener('input', (e) => {
       if (e.target.dataset.root != null) this.roots[+e.target.dataset.root] = e.target.value;
       if (e.target.id === 'sensIn') { LS.set('scrollSens', +e.target.value); if (Crate) Crate.sens = +e.target.value; }
+      if (e.target.id === 'smoothSet') LS.set('smoothFades', e.target.checked);
       if (e.target.id === 'xfSet') { LS.set('xfade', +e.target.value); $('#xfOut', w).textContent = +e.target.value ? `${e.target.value} s` : 'Off'; }
       if (e.target.id === 'tintIn') Tint.set(e.target.checked);
       if (e.target.id === 'motionIn') { LS.set('lessMotion', e.target.checked); document.documentElement.classList.toggle('less-motion', e.target.checked); }

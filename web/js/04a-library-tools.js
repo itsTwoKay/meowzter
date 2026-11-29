@@ -52,7 +52,7 @@ const YearView = {
     const d = await api(`/api/plays/stats?year=${year}&tz=${-new Date().getTimezoneOffset()}`).catch(() => null);
     if (S.source.kind !== 'year' || !d) return;
     const years = [...new Set([new Date().getFullYear(), ...(d.years || [])])].sort((a, b) => b - a);
-    const chips = `<div class="yr-chips">${years.map((y) => `<button class="chip" data-yr="${y}" aria-pressed="${y === year}">${y}</button>`).join('')}<button class="chip" data-yr="0" aria-pressed="${!year}">All time</button></div>`;
+    const chips = `<div class="yr-chips">${years.map((y) => `<button class="chip" data-yr="${y}" aria-pressed="${y === year}">${y}</button>`).join('')}<button class="chip" data-yr="0" aria-pressed="${!year}">All time</button>${d.plays ? `<span class="yr-gap"></span><button class="bubble small pink" data-yrshare>Share your year…</button>` : ''}</div>`;
     if (!d.plays) { main.innerHTML = headerHtml(`Your ${year || 'music'}`, '') + chips + `<p class="muted">Nothing played yet${year ? ` in ${year}` : ''}. Songs count once they've played half-way.</p>`; this.wire(main, d); return; }
     const big = (n, l) => `<div class="yr-big"><b>${Number(n).toLocaleString()}</b><span>${l}</span></div>`;
     const maxM = Math.max(1, ...d.months), maxH = Math.max(1, ...d.hours);
@@ -72,6 +72,7 @@ const YearView = {
   wire(main, d) {
     main.oncontextmenu = null;
     main.onclick = (e) => {
+      if (e.target.closest('[data-yrshare]')) return YearCard.open(d, +(S.source.id || new Date().getFullYear()));
       const y = e.target.closest('[data-yr]'); if (y) return Tabs.go({ source: { kind: 'year', id: y.dataset.yr }, view: 'songs' });
       const ar = e.target.closest('[data-artist]'); if (ar) return ArtistPage.open(ar.dataset.artist);
       const sg = e.target.closest('[data-yrsong]'); if (sg) { const ts = d.songs.slice(0, 10).map((x) => { const id = Have.song({ artist: x.artist, title: x.title }); return id || Stream.track({ artist: x.artist, title: x.title }); }); return P.playList(ts, +sg.dataset.yrsong); }
@@ -367,3 +368,62 @@ addEventListener('keydown', (e) => {
   const d = { ArrowLeft: -1, ArrowRight: 1 }[e.key]; if (!d) return;
   e.preventDefault(); e.stopImmediatePropagation(); Tidy.go(d);
 }, true);
+
+/* (v37) Your year as a picture to share: a tall card (the shape of a phone story) with your minutes,
+   the album you played most (its cover), your top artists and songs — in that album's colours. Save
+   it (Pictures → Meowzter), copy it, or share it straight to an app. */
+const YearCard = {
+  async make(d, year) {
+    const W = 1080, H = 1920, c = document.createElement('canvas'); c.width = W; c.height = H;
+    const g = c.getContext('2d');
+    const topAlb = d.albums[0] && Have.album(d.albums[0].artist, d.albums[0].album);
+    const img = topAlb?.has_art ? await new Promise((r) => { const i = new Image(); i.crossOrigin = 'anonymous'; i.onload = () => r(i); i.onerror = () => r(null); i.src = coverUrl(topAlb); }) : null;
+    // the colours: from the top album's cover, else Meowzter's own
+    let [c1, c2] = ['#ff8a6b', '#8a4dff'];
+    if (img) { try { const s = document.createElement('canvas'); s.width = s.height = 8; const sg = s.getContext('2d'); sg.drawImage(img, 0, 0, 8, 8); const px = sg.getImageData(0, 0, 8, 8).data; const at = (i) => `rgb(${px[i]},${px[i + 1]},${px[i + 2]})`; c1 = at(0); c2 = at((8 * 8 - 1) * 4); } catch { /* the default colours */ } }
+    const bg = g.createLinearGradient(0, 0, W, H); bg.addColorStop(0, c1); bg.addColorStop(1, c2); g.fillStyle = bg; g.fillRect(0, 0, W, H);
+    g.fillStyle = 'rgba(10,10,12,.62)'; g.fillRect(0, 0, W, H);
+    const F = (w, s) => `${w} ${s}px Inter, system-ui, sans-serif`;
+    g.fillStyle = '#fff'; g.textBaseline = 'alphabetic';
+    g.font = F(600, 40); g.globalAlpha = .75; g.fillText('MEOWZTER', 90, 150); g.globalAlpha = 1;
+    g.font = F(800, 120); g.fillText(year ? String(year) : 'All time', 84, 290);
+    g.font = F(800, 150); g.fillText(Number(d.minutes).toLocaleString(), 84, 500);
+    g.font = F(500, 44); g.globalAlpha = .8; g.fillText('minutes of music', 90, 565); g.globalAlpha = 1;
+    const S0 = 440, coverX = W - S0 - 90;
+    if (img) { const x = coverX, y = 660; g.save(); g.shadowColor = 'rgba(0,0,0,.45)'; g.shadowBlur = 60; g.shadowOffsetY = 24; g.drawImage(img, x, y, S0, S0); g.restore(); }
+    const list = (title, rows, y) => {
+      g.font = F(700, 38); g.globalAlpha = .7; g.fillText(title.toUpperCase(), 90, y); g.globalAlpha = 1;
+      rows.slice(0, 5).forEach((r, i) => {
+        const yy = y + 80 + i * 92;
+        g.font = F(800, 52); g.globalAlpha = .45; g.fillText(String(i + 1), 90, yy); g.globalAlpha = 1;
+        const room = img && y < 1180 ? coverX - 160 - 28 : 840; // beside the cover, the names stop short of it
+        g.font = F(700, 46); g.fillText(this.fit(g, r[0], room), 160, yy);
+        if (r[1]) { g.font = F(400, 32); g.globalAlpha = .7; g.fillText(this.fit(g, r[1], room), 160, yy + 40); g.globalAlpha = 1; }
+      });
+    };
+    list('Top artists', d.artists.map((x) => [x.artist]), 700);
+    list('Top songs', d.songs.map((x) => [x.title, x.artist]), 1240);
+    g.font = F(500, 34); g.globalAlpha = .7;
+    g.fillText(`${Number(d.plays).toLocaleString()} plays · ${d.days} days with music${topAlb ? ` · most played: ${this.fit(g, d.albums[0].album, 420)}` : ''}`, 90, H - 110);
+    return new Promise((r) => c.toBlob(r, 'image/png'));
+  },
+  fit(g, s, w) { s = String(s || ''); if (g.measureText(s).width <= w) return s; while (s.length > 1 && g.measureText(s + '…').width > w) s = s.slice(0, -1); return s + '…'; },
+  async open(d, year) {
+    const blob = await this.make(d, year), url = URL.createObjectURL(blob), name = `Meowzter ${year || 'all time'}`;
+    const canShare = !!(navigator.canShare && navigator.canShare({ files: [new File([blob], name + '.png', { type: 'image/png' })] }));
+    const w = Dlg.open(`${Dlg.head('Share your year')}<div class="yc"><img class="yc-img" src="${url}" alt="Your year in Meowzter"><div class="btn-row">
+      <button class="bubble pink" data-yc="save">${icon('dl')} Save</button><button class="bubble" data-yc="copy">${icon('copy')} Copy</button>${canShare ? `<button class="bubble" data-yc="share">Share…</button>` : ''}</div><p class="muted yc-msg"></p></div>`, { width: 440, label: 'Share your year', onClose: () => URL.revokeObjectURL(url) });
+    const msg = (t) => ($('.yc-msg', w).textContent = t);
+    w.addEventListener('click', async (e) => {
+      const k = e.target.closest('[data-yc]')?.dataset.yc; if (!k) return;
+      try {
+        if (k === 'save') {
+          if (WEB) { const a = h('a', { href: url, download: name + '.png' }); document.body.append(a); a.click(); a.remove(); return msg('Saved to your downloads.'); }
+          const r = await (await fetch(`/api/save-image?show=true&name=${encodeURIComponent(name)}`, { method: 'POST', body: blob })).json();
+          msg(r.path ? `Saved: ${r.path}` : r.error || 'Couldn’t save it');
+        } else if (k === 'copy') { await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]); msg('Copied. Paste it anywhere.'); }
+        else if (k === 'share') await navigator.share({ files: [new File([blob], name + '.png', { type: 'image/png' })], title: name });
+      } catch (er) { if (er.name !== 'AbortError') msg(er.message); }
+    });
+  },
+};

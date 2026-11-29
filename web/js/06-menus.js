@@ -135,6 +135,8 @@ function albumMenuItems(a) {
       { label: 'Clipboard — artist and album', act: () => copyText(`${a.artist} - ${a.title}`, 'Copied') },
     ] },
     { label: 'Create album radio', cls: 'radio-item', icon: 'radio', act: () => Radio.open({ artist: a.artist, album: a.title, image: coverUrl(a, true) }) },
+    { label: 'Library radio', icon: 'radio', act: () => { const t = S.tracks[a.tracks?.[0]]; if (t) LibRadio.start(t); } },
+    Keep.item(a),
     Share.item({ kind: 'album', artist: a.artist, album: a.title, title: a.title }),
     { label: 'Pin to my profile', icon: 'pinned', act: () => Buddies.pin({ artist: a.artist, title: a.title, album: a }) },
     Norm.menu(a),
@@ -300,10 +302,12 @@ function trackMenu(ids, x, y, opts = {}) {
     return Menu.show(x, y, [...more, ...Want.song({ artist: m.artist, title: m.title, album: m.album, ms: m.ms, image: m.image, src: m.src, id: m.wid, url: m.url })], { above: opts.above });
   }
   const items = [
+    ...(opts.extra ? [...opts.extra, '-'] : []),
     { label: ids.length > 1 ? `Play ${ids.length} songs` : 'Play now', act: () => (ids.length > 1 ? P.playList(ids, 0) : P.playNow(ids[0])) },
     { label: 'Play next', act: () => P.playNext(ids) },
     { label: 'Add to queue', act: () => { P.enqueue(ids); toast(`Queued ${ids.length} song${ids.length > 1 ? 's' : ''}`); } },
     ids.length === 1 ? { label: 'Create song radio', cls: 'radio-item', icon: 'radio', act: () => Radio.open({ artist: t.artist, title: t.title, image: coverUrl(S.albumById.get(t.album_id), true) }) } : null,
+    ids.length === 1 && !t.remote && !t.lazy ? { label: 'Library radio', icon: 'radio', act: () => LibRadio.start(t) } : null,
     ids.length === 1 ? { label: 'Go to artist', act: () => goArtist(t) } : null,
     ids.length === 1 ? Share.item(ids[0]) : null,
     '-', ...playlistItems(ids),
@@ -353,6 +357,8 @@ const AppMenu = {
         { label: 'New playlist…', act: () => newPlaylist([]) },
         '-',
         { label: 'Back up your settings…', act: set('backup') },
+        Install.can ? '-' : null,
+        Install.can ? { label: 'Install Meowzter on this device…', act: () => Install.go() } : null,
         desktop ? '-' : null,
         desktop ? { label: 'Quit', key: 'Alt+F4', act: () => closeWin() } : null,
       ] },
@@ -396,6 +402,7 @@ const AppMenu = {
         '-',
         { label: 'Shuffle', key: 'S', check: !!P.shuffle, act: () => P.setShuffle(!P.shuffle) },
         { label: 'Repeat', key: 'R', act: () => P.cycleRepeat() },
+        { label: 'Library radio from this song', disabled: !P.current() || P.current().remote, act: () => LibRadio.start(P.current()) },
         '-',
         { label: 'Volume up', key: '+', act: () => Vol.nudge(0.05) },
         { label: 'Volume down', key: '−', act: () => Vol.nudge(-0.05) },

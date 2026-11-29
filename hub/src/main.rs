@@ -747,6 +747,8 @@ async fn acct_devices(State(hub): S, h: HeaderMap) -> Response {
 }
 /// Waits (up to 20 s) for one of the account's own copies to answer.
 async fn ask_own(hub: &Hub, uid: i64, to: &str, msg: Value) -> Response {
+    // an offer is answered in a few seconds (the computer gathers its addresses for at most 4)
+    let wait = if msg["t"] == "webrtc" { 10 } else { 20 };
     let seen: i64 = {
         let c = hub.db.lock();
         if db::device_owner(&c, to) != Some(uid) {
@@ -763,7 +765,7 @@ async fn ask_own(hub: &Hub, uid: i64, to: &str, msg: Value) -> Response {
     let mut m = msg;
     m["id"] = json!(id);
     push(hub, to, m);
-    let res = tokio::time::timeout(Duration::from_secs(20), rx).await;
+    let res = tokio::time::timeout(Duration::from_secs(wait), rx).await;
     hub.waiting.lock().remove(&id);
     match res {
         Ok(Ok(v)) => Json(v).into_response(),

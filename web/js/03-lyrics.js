@@ -71,11 +71,17 @@ const Lyr = {
       else if (this.loading) html = head + `<p class="ly-empty"><span class="spin-dot"></span> Finding lyrics…</p>`;
       else if (!d?.found) html = fs ? '' : head + `<p class="ly-empty">No lyrics for this song.</p><p class="ly-empty"><button class="bubble" data-ly="retry">Search again</button> <button class="bubble" data-ly="edit">Add lyrics…</button></p>`;
       else if (this.lines) {
-        html = head + `<div class="ly-scroll"><div class="ly-track">${this.lines.map((l, i) => l.text
-          ? `<div class="ly-line" data-l="${i}" data-t="${l.t}" data-text="${esc(l.text)}">${l.words.map((w, j) => `<span class="w" data-w="${j}">${esc(w.text)}</span>`).join('')}</div>`
+        const tr = LyTr.for(t, this.lines.map((l) => l.text || ''));
+        html = head + `<div class="ly-scroll${tr ? ' tr' : ''}"><div class="ly-track">${this.lines.map((l, i) => l.text
+          ? `<div class="ly-line" data-l="${i}" data-t="${l.t}" data-text="${esc(l.text)}">${l.words.map((w, j) => `<span class="w" data-w="${j}">${esc(w.text)}</span>`).join('')}</div>${tr?.lines?.[i] && norm(tr.lines[i]) !== norm(l.text) ? `<div class="ly-tr" data-for="${i}">${esc(tr.lines[i])}</div>` : ''}`
           : `<div class="ly-line ly-gap" data-l="${i}" data-t="${l.t}"><i></i><i></i><i></i></div>`).join('')}</div></div>`
-          + `<div class="ly-src">${d.synced ? 'Synced lyrics' : 'Lyrics'} · ${esc(d.source)}${embedBtn}</div>`;
-      } else html = head + `<div class="ly-scroll plain"><div class="ly-plain">${esc(d.text)}</div></div><div class="ly-src">Lyrics · ${esc(d.source)}${embedBtn}</div>`;
+          + `<div class="ly-src">${d.synced ? 'Synced lyrics' : 'Lyrics'} · ${esc(d.source)}${embedBtn}${LyTr.button(tr)}</div>`;
+      } else {
+        // (v37) plain lyrics: each line with its translation under it
+        const pl = String(d.text || '').split(/\r?\n/), tr = LyTr.for(t, pl);
+        const body = tr ? pl.map((x, i) => `${esc(x)}${tr.lines?.[i] && x.trim() && norm(tr.lines[i]) !== norm(x) ? `\n<span class="ly-tr">${esc(tr.lines[i])}</span>` : ''}`).join('\n') : esc(d.text);
+        html = head + `<div class="ly-scroll plain"><div class="ly-plain">${body}</div></div><div class="ly-src">Lyrics · ${esc(d.source)}${embedBtn}${LyTr.button(tr)}</div>`;
+      }
       if (fs) Fsl.el.classList.toggle('novis', !!t && !this.loading && !d?.found);
       box.innerHTML = html;
     }
@@ -244,6 +250,8 @@ async function embedLyrics(ids, albumName) {
 }
 function lyricsAction(b) {
   const t = P.current(); if (!t) return;
+  if (b.dataset.ly === 'tr') return LyTr.toggle();
+  if (b.dataset.ly === 'trto') return LyTr.pickLang(b);
   if (b.dataset.ly === 'edit') return TagEditor.open([t.id], { focus: t.id, field: 'lyrics' });
   if (b.dataset.ly === 'embed') {
     const d = Lyr.data; if (!d?.text) return;
@@ -525,3 +533,44 @@ function stageStep(dir) {
   if (i >= 0 && list[i + dir]) Stage.switchTo(list[i + dir], dir);
 }
 
+
+/* (v37) Lyrics in your language: "Translate" under the lyrics puts each line's translation under it
+   (Google's free translator, kept so a song is only translated once). Into English by default; lyrics
+   already in English go into Spanish instead — both can be changed (the language after "Translated"). */
+const LyTr = {
+  LANGS: [['en', 'English'], ['es', 'Spanish'], ['pt', 'Portuguese'], ['fr', 'French'], ['it', 'Italian'], ['de', 'German'], ['ja', 'Japanese'], ['ko', 'Korean'], ['zh-CN', 'Chinese'], ['ru', 'Russian'], ['ar', 'Arabic'], ['hi', 'Hindi']],
+  get on() { return !!LS.get('lyTr', false); },
+  get to() { return LS.get('lyTo', (navigator.language || 'en').split('-')[0] === 'es' ? 'es' : 'en'); },
+  get alt() { return LS.get('lyAlt', this.to === 'es' ? 'en' : 'es'); },
+  name(c) { return this.LANGS.find(([k]) => k === c || k.split('-')[0] === String(c).split('-')[0])?.[1] || c; },
+  cache: new Map(), busy: new Set(),
+  key(t) { return `${t?.id}|${this.to}|${this.alt}`; },
+  /** The translation for this song, if it's on and ready (and asks for it if it isn't yet). */
+  for(t, lines) {
+    if (!this.on || !t || !lines.some((x) => x.trim())) return null;
+    const k = this.key(t);
+    if (this.cache.has(k)) return this.cache.get(k);
+    if (!this.busy.has(k)) {
+      this.busy.add(k);
+      api('/api/translate', { body: { lines, to: this.to, alt: this.alt } })
+        .then((v) => { this.cache.set(k, v); }).catch((e) => { this.cache.set(k, { error: e.message }); })
+        .finally(() => { this.busy.delete(k); if (Lyr.trackId === t.id) Lyr.render(); });
+    }
+    return { pending: true };
+  },
+  button(tr) {
+    if (!this.on) return ` <button class="ly-embed" data-ly="tr">${icon('lang')} Translate</button>`;
+    if (tr?.pending) return ` · <span class="spin-dot"></span> Translating…`;
+    if (tr?.error) return ` · <span class="err">${esc(tr.error)}</span> <button class="ly-embed" data-ly="tr">Original only</button>`;
+    return ` · <button class="ly-embed" data-ly="trto">Translated${tr?.from ? ` from ${esc(this.name(tr.from))}` : ''} into ${esc(this.name(tr?.to || this.to))}</button> <button class="ly-embed" data-ly="tr">Original only</button>`;
+  },
+  toggle() { LS.set('lyTr', !this.on); Lyr.render(); },
+  pickLang(b) {
+    const r = b.getBoundingClientRect();
+    Menu.show(r.left, r.top - 6, [
+      { label: 'Translate into' },
+      ...this.LANGS.map(([k, n]) => ({ label: n, checked: this.to === k, act: () => { LS.set('lyTo', k); if (this.alt === k) LS.set('lyAlt', k === 'en' ? 'es' : 'en'); Lyr.render(); } })),
+      '-', { label: `When they’re already in ${this.name(this.to)}`, sub: this.LANGS.filter(([k]) => k !== this.to).map(([k, n]) => ({ label: n, checked: this.alt === k, act: () => { LS.set('lyAlt', k); Lyr.render(); } })) },
+    ], { minWidth: 200 });
+  },
+};

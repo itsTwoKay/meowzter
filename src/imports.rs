@@ -33,6 +33,8 @@ pub fn routes<S: Clone + Send + Sync + 'static>() -> Router<S> {
         .route("/api/resolve", post(resolve))
         .route("/api/import/album-of", post(albums_of))
         .route("/api/radio", post(radio))
+        .route("/api/related-artists", get(related_artists))
+        .route("/api/translate", post(translate))
         .route("/api/artist", get(artist_page))
         .route("/api/releases", get(releases))
         .route("/api/search/catalog", get(catalog))
@@ -1203,6 +1205,93 @@ async fn catalog(axum::extract::Query(q): axum::extract::Query<CatQ>) -> Respons
 }
 
 #[derive(Deserialize)]
+struct TrReq {
+    lines: Vec<String>,
+    to: String,
+    /// when the lyrics are already in `to`: this language instead (Spanish ⇄ English, say)
+    #[serde(default)]
+    alt: String,
+}
+fn lang_ok(l: &str) -> bool {
+    (2..=5).contains(&l.len()) && l.chars().all(|c| c.is_ascii_alphabetic() || c == '-')
+}
+/// One go at Google's free translator: the lines (joined by line breaks) and the language it heard.
+fn gtx(lines: &[String], to: &str) -> Result<(Vec<String>, String)> {
+    let mut out = vec![];
+    let mut from = String::new();
+    // in pieces short enough for a web address
+    let mut chunks: Vec<Vec<String>> = vec![vec![]];
+    let mut len = 0;
+    for l in lines {
+        if len + l.len() > 1500 && !chunks.last().unwrap().is_empty() {
+            chunks.push(vec![]);
+            len = 0;
+        }
+        len += l.len() + 1;
+        chunks.last_mut().unwrap().push(l.clone());
+    }
+    for ch in chunks {
+        let q = ch.join("\n");
+        let v = get_json(&format!("https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl={to}&dt=t&q={}", super::pct(&q)))?;
+        let text: String = v[0].as_array().map(|a| a.iter().filter_map(|s| s[0].as_str()).collect()).unwrap_or_default();
+        if from.is_empty() {
+            from = v[2].as_str().unwrap_or_default().to_string();
+        }
+        let mut got: Vec<String> = text.split('\n').map(|x| x.trim().to_string()).collect();
+        if got.len() != ch.len() {
+            // the line breaks didn't survive: line by line instead
+            got = ch.iter().map(|l| if l.trim().is_empty() { String::new() } else { get_json(&format!("https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl={to}&dt=t&q={}", super::pct(l))).ok().and_then(|v| v[0].as_array().map(|a| a.iter().filter_map(|s| s[0].as_str()).collect::<String>())).unwrap_or_default() }).collect();
+        }
+        out.extend(got);
+    }
+    Ok((out, from))
+}
+/// (v37) Lyrics, line by line, in another language (kept, so each song is translated once).
+async fn translate(Json(r): Json<TrReq>) -> Response {
+    if r.lines.is_empty() || r.lines.len() > 400 || !lang_ok(&r.to) || (!r.alt.is_empty() && !lang_ok(&r.alt)) {
+        return bad(StatusCode::BAD_REQUEST, "Nothing to translate");
+    }
+    use std::hash::{Hash, Hasher};
+    let mut hs = std::collections::hash_map::DefaultHasher::new();
+    (&r.lines, &r.to, &r.alt).hash(&mut hs);
+    let key = format!("{:016x}", hs.finish());
+    let file = on().dir.join("translations.json");
+    static MEM: OnceLock<parking_lot::Mutex<Option<serde_json::Map<String, Value>>>> = OnceLock::new();
+    let mem = MEM.get_or_init(Default::default);
+    {
+        let mut m = mem.lock();
+        let map = m.get_or_insert_with(|| std::fs::read(&file).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default());
+        if let Some(v) = map.get(&key) {
+            return Json(v.clone()).into_response();
+        }
+    }
+    let res = tokio::task::spawn_blocking(move || -> Result<Value> {
+        let (mut lines, from) = gtx(&r.lines, &r.to)?;
+        let mut to = r.to.clone();
+        if !r.alt.is_empty() && from.split('-').next() == r.to.split('-').next() && r.alt != r.to {
+            (lines, _) = gtx(&r.lines, &r.alt)?;
+            to = r.alt.clone();
+        }
+        Ok(json!({ "lines": lines, "from": from, "to": to }))
+    })
+    .await;
+    match res {
+        Ok(Ok(v)) => {
+            let mut m = mem.lock();
+            let map = m.get_or_insert_with(Default::default);
+            if map.len() > 3000 {
+                map.clear();
+            }
+            map.insert(key, v.clone());
+            let _ = std::fs::write(&file, serde_json::to_vec(&*map).unwrap_or_default());
+            Json(v).into_response()
+        }
+        Ok(Err(e)) => bad(StatusCode::BAD_GATEWAY, &format!("Couldn't translate: {e}")),
+        Err(e) => bad(StatusCode::INTERNAL_SERVER_ERROR, &e.to_string()),
+    }
+}
+
+#[derive(Deserialize)]
 struct RelQ {
     #[serde(default)]
     artist: String,
@@ -1383,6 +1472,31 @@ fn ytm_radio_for(r: &RadioReq) -> Result<Value> {
     }
     Ok(json!({ "name": name, "seed": { "artist": r.artist, "title": r.title, "album": r.album }, "tracks": out, "from": "YouTube Music" }))
 }
+#[derive(Deserialize)]
+struct RelArtQ {
+    artist: String,
+}
+/// (v37) Artists like this one (Deezer's "related"), for the library radio: names only, kept for a day.
+async fn related_artists(axum::extract::Query(q): axum::extract::Query<RelArtQ>) -> Response {
+    static C: OnceLock<parking_lot::Mutex<std::collections::HashMap<String, (u64, Vec<String>)>>> = OnceLock::new();
+    let key = q.artist.trim().to_lowercase();
+    if let Some((at, v)) = C.get_or_init(Default::default).lock().get(&key) {
+        if now() < at + 86400 {
+            return Json(json!({ "artists": v })).into_response();
+        }
+    }
+    let first = q.artist.split([',', '&']).next().unwrap_or(&q.artist).trim().to_string();
+    let names = tokio::task::spawn_blocking(move || -> Vec<String> {
+        let api = "https://api.deezer.com";
+        let Some(id) = get_json(&format!("{api}/search/artist?limit=1&q={}", super::pct(&first))).ok().and_then(|v| v["data"][0]["id"].as_u64()) else { return vec![] };
+        get_json(&format!("{api}/artist/{id}/related?limit=25")).ok().and_then(|v| v["data"].as_array().map(|a| a.iter().filter_map(|x| x["name"].as_str().map(String::from)).collect())).unwrap_or_default()
+    })
+    .await
+    .unwrap_or_default();
+    C.get_or_init(Default::default).lock().insert(key, (now(), names.clone()));
+    Json(json!({ "artists": names })).into_response()
+}
+
 /// A song radio: fifty songs that go with this one — the artist's own radio on Deezer, then the top
 /// songs of related artists, no artist more than a few times, the seed first.
 async fn radio(Json(r): Json<RadioReq>) -> Response {

@@ -449,7 +449,7 @@ const DockBtns = {
     { k: 'eq', l: 'Equalizer', sel: '#eqBtn', icon: 'eq' },
     { k: 'sleep', l: 'Sleep timer', sel: '#sleepBtn', icon: 'timer' },
     { k: 'love', l: 'Love this song', icon: 'heart', act: () => { const t = P.current(); if (!t || t.remote) return; rateTrack(t.id, (S.ratings[t.id] || 0) >= 5 ? 0 : 5).then(() => DockBtns.sync()); } },
-    { k: 'radio', l: 'Song radio', icon: 'radio', act: () => { const t = P.current(); if (t) Radio.open({ artist: t.artist, title: t.title, image: coverUrl(S.albumById.get(t.album_id), true) }); } },
+    { k: 'radio', l: 'Library radio', icon: 'radio', act: () => { const t = P.current(); if (t && !t.remote && !t.lazy) LibRadio.start(t); else if (t) Radio.open({ artist: t.artist, title: t.title, image: coverUrl(S.albumById.get(t.album_id), true) }); } },
     { k: 'addpl', l: 'Add to a playlist', icon: 'plus', act: (b) => { const t = P.current(); if (!t) return; const r = b.getBoundingClientRect(); Menu.show(r.left, r.top - 8, [...S.playlists.map((p) => ({ label: p.name, act: () => addToPlaylist(p.id, [t.id]) })), '-', { label: 'New playlist…', act: () => newPlaylist([t.id]) }], { minWidth: 200, up: true }); } },
     { k: 'album', l: 'Go to the album', icon: 'disc', act: () => { const a = S.albumById.get(P.current()?.album_id); if (a) Stage.show(a); } },
     { k: 'downloads', l: 'Downloads', icon: 'dl', act: () => { SlskTab.show(); $('#slskPage')?.classList.remove('side-off'); } },

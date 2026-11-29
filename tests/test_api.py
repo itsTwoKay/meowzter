@@ -28,6 +28,36 @@ fid = sa["friends"][0]["id"]
 fl = api(A, f"/api/buddy/f/{fid}/library")
 check("friend's shelf comes through sealed", len(fl.get("albums", [])) >= 3, str(fl)[:120])
 
+# (v37) a shared playlist edited together, live: by song, pushed at once, who's looking
+sh = api(A, "/api/buddy/shared", {"name": "Road trip", "members": [fid], "tracks": [{"artist": "Chrome Angels", "title": "Song 1"}]})
+check("shared: songs get keys", all(t.get("k") for t in sh.get("tracks", [])), sh)
+end = time.time() + 12
+while time.time() < end and not any(x["id"] == sh["id"] for x in api(B, "/api/buddy/state")["shared"]): time.sleep(0.5)
+bs = next((x for x in api(B, "/api/buddy/state")["shared"] if x["id"] == sh["id"]), None)
+check("shared: friend has it", bs is not None)
+# both add at the same moment: neither add is lost
+api(A, f"/api/buddy/shared/{sh['id']}", {"ops": [{"op": "add", "items": [{"artist": "A", "title": "From Ana"}]}]}, "PUT")
+api(B, f"/api/buddy/shared/{sh['id']}", {"ops": [{"op": "add", "items": [{"artist": "B", "title": "From Ben"}]}]}, "PUT")
+mine = next(x for x in api(A, "/api/buddy/state")["shared"] if x["id"] == sh["id"])
+check("shared: both adds land", [t["title"] for t in mine["tracks"]] == ["Song 1", "From Ana", "From Ben"], [t["title"] for t in mine["tracks"]])
+check("shared: who changed it", mine.get("last", {}).get("by") == "Ben", mine.get("last"))
+time.sleep(1.5)
+theirs = next(x for x in api(B, "/api/buddy/state")["shared"] if x["id"] == sh["id"])
+check("shared: friend has the change at once", theirs["v"] == mine["v"], (theirs["v"], mine["v"]))
+k = {t["title"]: t["k"] for t in mine["tracks"]}
+api(B, f"/api/buddy/shared/{sh['id']}", {"ops": [{"op": "move", "k": [k["From Ben"]], "before": k["Song 1"]}, {"op": "remove", "k": [k["From Ana"]]}]}, "PUT")
+time.sleep(1.5)
+mine = next(x for x in api(A, "/api/buddy/state")["shared"] if x["id"] == sh["id"])
+check("shared: move and remove", [t["title"] for t in mine["tracks"]] == ["From Ben", "Song 1"], [t["title"] for t in mine["tracks"]])
+api(A, f"/api/buddy/shared/{sh['id']}/here", {})
+h = api(B, f"/api/buddy/shared/{sh['id']}/here", {})
+check("shared: sees who else is looking", h.get("here") == ["Ana"], h)
+
+# (v37) lyrics translated, and artists like one (for library radio)
+tr = api(A, "/api/translate", {"lines": ["Hola mundo", "", "Adiós"], "to": "en"})
+check("translate: lines", tr.get("lines") == ["[en] Hola mundo", "", "[en] Adiós"] and tr.get("from") == "es", tr)
+check("related artists", "artists" in api(A, "/api/related-artists?artist=Chrome%20Angels"))
+
 # play log and the year in review
 t = time.time()
 for i in range(3):

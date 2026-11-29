@@ -1,5 +1,14 @@
 # What's new in Meowzter
 
+**New in 0.37**
+- **Lyrics in your language.** *Translate* under the lyrics puts each line's meaning beneath it, in the language you pick (with a second one for songs already in yours). *Original only* takes it away.
+- **Library radio.** Right-click a song or an album (or the player bar's radio button): an endless mix from your own music, the artist and ones like them, never the same artist twice in a row.
+- **Smoother changes.** Pausing, playing and skipping fade instead of cutting (Settings → Playback; Crossfade is there too).
+- **Your year as a picture.** *Share your year* in Year in review makes a phone-sized card (your top artists and songs, minutes, the cover of the year) to save, copy or share.
+- **On your phone's home screen.** The browser version installs as an app (*Install* on Android, *Share → Add to Home Screen* on iPhone): full screen, its own icon, and the song with its controls and progress on the lock screen.
+- **Music for when there's no signal.** In the browser version, right-click an album → *Keep on this device*. It plays from the phone with no connection, and when your computer can't be reached the app opens with what you kept. Settings → *On this device* lists them and the room they take.
+- **Shared playlists, live.** Friends' changes show within a second or two (new songs light up), you see who else has it open and who changed it last, anyone can take songs out, and two people adding at once both land.
+
 **New in 0.36**
 - **Meowzter in the browser.** Sign in on the website and press *Listen*: it's the whole app, playing from your computer. The browser connects straight to your computer (the website only introduces them), and where a network won't allow that, through the website instead. A banner offers the app (✕ puts it away). On a phone it has a phone layout: albums two across, a slim player and a bar along the bottom.
 - **Devices, like Spotify.** Every computer, browser and phone on your account knows what the others are playing; one plays at a time. The devices button in the player bar moves the music to another place from the same moment, and while another place is playing, this player bar shows it and works it.

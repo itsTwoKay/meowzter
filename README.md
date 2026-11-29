@@ -26,10 +26,11 @@ On Windows, setup asks whether to install just for you (no admin rights needed) 
 ## What it does
 
 - **Your library, beautifully.** Albums as covers or a crate to flip through. Opening a record fills the screen with its colours. Your music stays on your computer and nothing is uploaded.
-- **Lyrics that keep time.** Synced lyrics fill in word by word, full screen, and can be saved into your files.
+- **Lyrics that keep time.** Synced lyrics fill in word by word, full screen, translated line by line if you like, and can be saved into your files.
 - **Friends by username.** See what friends are playing, look through each other's libraries, and play from them.
 - **Listening parties.** Share one link and everyone hears the same song at the same moment.
-- **In your browser and on your phone.** Sign in on the website and the whole app plays from your computer, straight from it to you.
+- **Playlists together.** Shared playlists that friends edit at the same time, and see each other's changes as they happen.
+- **In your browser and on your phone.** Sign in on the website and the whole app plays from your computer, straight from it to you. Put it on your home screen, and keep albums on the phone for when there's no signal.
 - **Every device in step.** Like Spotify: see what's playing on your other computers, phones and browsers, and move the music between them.
 - **Fills the gaps.** Finds missing songs and covers, and fixes wrong tags with an Mp3tag-style editor and an album auto-tagger.
 - **Made to be yours.** Tabs, smart lists, an equalizer, a phone remote, Last.fm scrobbling, light and dark, and keyboard shortcuts.

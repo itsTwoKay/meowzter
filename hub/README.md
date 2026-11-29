@@ -125,6 +125,10 @@ connection. Where a direct connection can't be made, `/api/acct/tunnel` passes r
 (songs in 1.5 MB pieces). `/api/acct/state`, `/cmd` and `/poll` keep every computer and browser on an
 account in step (what's playing, play here, next…). None of it is stored: it lives in memory.
 
+On a phone it installs as an app (`/app/manifest.webmanifest`, with its icons). Albums kept on a device
+are stored in the browser (Cache Storage), and the service worker plays them from there, and keeps the
+app's own page, so it opens with no connection (0.37).
+
 ## A domain of your own
 
 On the computer that set up the server: Settings → Account → the ⋯ next to *Your server* → *Move it to

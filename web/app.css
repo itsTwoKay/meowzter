@@ -3466,3 +3466,36 @@ html.phone .stage .stage-info { left: 16px !important; right: 16px !important; w
 .remote-bar { position: absolute; left: 0; right: 0; bottom: 100%; height: 22px; display: flex; align-items: center; justify-content: center; gap: 6px; font-size: 12px; background: var(--accent); color: var(--on-accent, #111); }
 .remote-bar .i { width: 14px; height: 14px; }
 #dock.remote-on .np-disc { animation-play-state: running; }
+/* (v37) share your year */
+.yr-chips { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+.yr-gap { flex: 1; }
+.yc { display: flex; flex-direction: column; align-items: center; gap: 14px; padding: 4px 0 6px; }
+.yc-img { width: 100%; max-width: 300px; aspect-ratio: 9 / 16; box-shadow: 0 20px 60px rgba(0, 0, 0, .4); animation: m-yc .5s cubic-bezier(.16, 1, .3, 1) both; }
+@keyframes m-yc { from { opacity: 0; translate: 0 12px; } to { opacity: 1; translate: 0 0; } }
+.yc-msg { min-height: 1.2em; margin: 0; font-size: 12.5px; text-align: center; word-break: break-all; }
+/* (v37) a lyric's translation, under it */
+.ly-tr { margin: -0.15em 0 0.75em; font-size: .52em; font-weight: 500; line-height: 1.3; color: var(--text-3); opacity: .9; transition: color .3s, opacity .3s; pointer-events: none; }
+.ly-scroll.tr .ly-line { margin-bottom: .1em; }
+.ly-plain .ly-tr { display: block; margin: 0 0 .6em; font-size: .82em; }
+#fslBody .ly-tr { color: rgba(255, 255, 255, .5); }
+.ly-tr { font-size: calc(var(--ly-size) * var(--ly-scale, 1) * .46) !important; }
+.fsl-body .ly-tr { max-width: 1100px; }
+.fsl-body[data-align="center"] .ly-tr, [data-align="center"] .ly-tr { text-align: center; margin-left: auto; margin-right: auto; }
+.get-app.inst button.ga-dl { appearance: none; border: 0; background: none; font: inherit; font-weight: 700; color: inherit; text-decoration: underline; cursor: pointer; }
+html.phone .get-app.inst { display: flex; }
+html.phone.has-banner .topbar { margin-top: 36px; }
+/* (v37) kept on this device */
+.keep-list { display: grid; gap: 6px; margin: 8px 0 12px; max-height: 320px; overflow: auto; }
+.keep-row { display: grid; grid-template-columns: 40px 1fr auto; align-items: center; gap: 10px; }
+.keep-row img { width: 40px; height: 40px; object-fit: cover; background: var(--fill); }
+.keep-row b { display: block; font-size: 13.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.keep-row small { color: var(--text-2); font-size: 12px; }
+.ws-acts .bubble.ghost[data-ws=offline] { order: -1; }
+/* (v37) a shared playlist, together */
+.spl-here { display: flex; align-items: center; gap: 8px; min-height: 18px; margin: 2px 0 10px; font-size: 12.5px; color: var(--text-2); }
+.spl-here:empty { display: none; }
+.spl-here .sep { opacity: .5; }
+.here-dot:not(#_):not(#__) { display: inline-block; flex: none; width: 8px; height: 8px; border-radius: 50% !important; background: var(--lime, #9be15d); box-shadow: 0 0 0 0 color-mix(in srgb, var(--lime, #9be15d) 60%, transparent); animation: here-pulse 1.8s ease-out infinite; }
+@keyframes here-pulse { to { box-shadow: 0 0 0 7px transparent; } }
+.art-row.fresh { animation: row-fresh 2.4s ease-out; }
+@keyframes row-fresh { from { background: color-mix(in srgb, var(--accent, #ff6fae) 28%, transparent); } to { background: transparent; } }

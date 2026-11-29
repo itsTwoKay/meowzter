@@ -943,6 +943,30 @@ async fn reveal(State(app): S, AxPath(id): AxPath<String>) -> Response {
     }
 }
 
+#[derive(Deserialize)]
+struct SaveImgQ {
+    name: String,
+    #[serde(default)]
+    show: bool,
+}
+/// (v37) A picture Meowzter made (the year-in-review card) into Pictures → Meowzter; `show` opens the folder.
+async fn save_image(axum::extract::Query(q): axum::extract::Query<SaveImgQ>, body: axum::body::Bytes) -> Response {
+    if body.len() < 8 || &body[..8] != b"\x89PNG\r\n\x1a\n" || body.len() > 30 * 1024 * 1024 {
+        return (StatusCode::BAD_REQUEST, Json(json!({ "error": "Not a picture" }))).into_response();
+    }
+    let dir = dirs::picture_dir().or_else(dirs::home_dir).unwrap_or_else(std::env::temp_dir).join("Meowzter");
+    let name: String = q.name.chars().filter(|c| c.is_alphanumeric() || matches!(c, ' ' | '-' | '_')).take(60).collect();
+    let name = if name.trim().is_empty() { "Meowzter".to_string() } else { name.trim().to_string() };
+    let path = dir.join(format!("{name}.png"));
+    if let Err(e) = std::fs::create_dir_all(&dir).and_then(|_| std::fs::write(&path, &body)) {
+        return (StatusCode::INTERNAL_SERVER_ERROR, Json(json!({ "error": e.to_string() }))).into_response();
+    }
+    if q.show {
+        let _ = open::that_detached(&dir);
+    }
+    Json(json!({ "ok": true, "path": path.to_string_lossy() })).into_response()
+}
+
 /// "Delete" from the album menu: the songs' files go to the Recycle Bin / Trash (never deleted outright),
 /// then the library is rescanned.
 #[derive(Deserialize)]
@@ -1513,6 +1537,7 @@ pub async fn run(opts: Options, ready: Option<std::sync::mpsc::Sender<String>>) 
         .route("/api/lyrics/{id}", get(lyrics))
         .route("/api/lyrics-for", get(lyrics_for))
         .route("/api/reveal/{id}", post(reveal))
+        .route("/api/save-image", post(save_image).layer(axum::extract::DefaultBodyLimit::max(32 << 20)))
         .route("/api/delete", post(delete_files))
         .route("/api/tags", put(write_tags))
         .route("/api/tags/read", post(tags_read))

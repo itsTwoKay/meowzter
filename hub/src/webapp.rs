@@ -16,6 +16,21 @@ use std::sync::Arc;
 const INDEX: &str = include_str!("../../web/index.html");
 const CSS: &str = include_str!("../../web/app.css");
 const SW: &str = include_str!("../web/sw.js");
+// (v37) put on a phone's home screen: an app of its own, full screen, with its icon
+const MANIFEST: &str = r##"{"name":"Meowzter","short_name":"Meowzter","description":"Your music, from your computer, anywhere.","start_url":"/app/","scope":"/app/","display":"standalone","orientation":"any","background_color":"#0b0b0d","theme_color":"#0b0b0d","icons":[{"src":"/app/icon-192.png","sizes":"192x192","type":"image/png","purpose":"any"},{"src":"/app/icon-512.png","sizes":"512x512","type":"image/png","purpose":"any"},{"src":"/app/icon-192-maskable.png","sizes":"192x192","type":"image/png","purpose":"maskable"},{"src":"/app/icon-512-maskable.png","sizes":"512x512","type":"image/png","purpose":"maskable"}]}"##;
+const ICONS: &[(&str, &[u8])] = &[
+    ("icon-192.png", include_bytes!("../web/icon-192.png")),
+    ("icon-512.png", include_bytes!("../web/icon-512.png")),
+    ("icon-192-maskable.png", include_bytes!("../web/icon-192-maskable.png")),
+    ("icon-512-maskable.png", include_bytes!("../web/icon-512-maskable.png")),
+    ("apple-touch-icon.png", include_bytes!("../web/apple-touch-icon.png")),
+];
+async fn icon_file(Path(name): Path<String>) -> Response {
+    match ICONS.iter().find(|(n, _)| *n == name) {
+        Some((_, b)) => ([(header::CONTENT_TYPE, "image/png"), (header::CACHE_CONTROL, "public, max-age=604800")], *b).into_response(),
+        None => StatusCode::NOT_FOUND.into_response(),
+    }
+}
 const JS: &str = concat!(
     include_str!("../../web/js/00-web.js"),
     include_str!("../../web/js/01-core.js"),
@@ -59,7 +74,7 @@ const FONTS: &[(&str, &[u8])] = &[
 
 /// The app's page, told it's the browser version (and how to find its way back to the website).
 fn index() -> Response {
-    let page = INDEX.replacen("<head>", "<head>\n<script>window.__meowzterWeb = true</script>\n<meta name=\"theme-color\" content=\"#0b0b0d\">", 1);
+    let page = INDEX.replacen("<head>", "<head>\n<script>window.__meowzterWeb = true</script>\n<meta name=\"theme-color\" content=\"#0b0b0d\">\n<link rel=\"manifest\" href=\"/app/manifest.webmanifest\">\n<link rel=\"apple-touch-icon\" href=\"/app/apple-touch-icon.png\">\n<meta name=\"apple-mobile-web-app-capable\" content=\"yes\">\n<meta name=\"mobile-web-app-capable\" content=\"yes\">\n<meta name=\"apple-mobile-web-app-status-bar-style\" content=\"black-translucent\">\n<meta name=\"apple-mobile-web-app-title\" content=\"Meowzter\">", 1);
     ([(header::CONTENT_TYPE, "text/html; charset=utf-8"), (header::CACHE_CONTROL, "no-cache")], page).into_response()
 }
 fn text(body: &'static str, mime: &'static str) -> Response {
@@ -81,6 +96,8 @@ pub fn routes() -> Router<Arc<super::Hub>> {
         .route("/app/", get(|| async { index() }))
         // the service worker, allowed to look after everything under /app/
         .route("/app/sw.js", get(|| async { ([(header::CONTENT_TYPE, "text/javascript; charset=utf-8"), (header::CACHE_CONTROL, "no-cache"), (header::HeaderName::from_static("service-worker-allowed"), "/app/")], SW).into_response() }))
+        .route("/app/manifest.webmanifest", get(|| async { ([(header::CONTENT_TYPE, "application/manifest+json"), (header::CACHE_CONTROL, "no-cache")], MANIFEST).into_response() }))
+        .route("/app/{icon}", get(icon_file))
         .route("/app.css", get(|| async { text(CSS, "text/css; charset=utf-8") }))
         .route("/app.js", get(|| async { text(JS, "text/javascript; charset=utf-8") }))
         .route("/web/{*name}", get(web_file))

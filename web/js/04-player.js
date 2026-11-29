@@ -741,6 +741,10 @@ if ('mediaSession' in navigator) {
   ms.setActionHandler('play', () => P.play()); ms.setActionHandler('pause', () => P.pause());
   ms.setActionHandler('previoustrack', () => P.prev()); ms.setActionHandler('nexttrack', () => P.next(true));
   try { ms.setActionHandler('seekto', (d) => P.seek(d.seekTime)); } catch { /* unsupported */ }
+  // (v37) the lock screen's progress bar
+  let posAt = 0;
+  onAudio('timeupdate', () => { if (Date.now() - posAt < 1000) return; posAt = Date.now(); const a = P.audio; if (isFinite(a.duration) && a.duration > 0) { try { ms.setPositionState({ duration: a.duration, position: Math.min(a.currentTime, a.duration), playbackRate: a.playbackRate || 1 }); } catch { /* not supported */ } } });
+  try { ms.setActionHandler('seekbackward', (d) => P.seek(P.audio.currentTime - (d.seekOffset || 10))); ms.setActionHandler('seekforward', (d) => P.seek(P.audio.currentTime + (d.seekOffset || 10))); } catch { /* unsupported */ }
 }
 
 // ---------------------------------------------------------------- EQ
@@ -902,3 +906,37 @@ function placePop(pop, btn) {
 function toggleEq(on = eqPop.hidden, from) { eqPop.hidden = !on; $('#eqBtn')?.setAttribute('aria-pressed', on); $('#miniViz').setAttribute('aria-pressed', on); if (on) { renderEq(); placePop(eqPop, from || ($('#eqBtn')?.offsetParent ? $('#eqBtn') : $('#miniViz'))); } }
 $('#eqBtn').onclick = (e) => toggleEq(undefined, e.currentTarget);
 
+
+/* (v37) Smooth transitions: pausing fades out (180 ms) instead of cutting, playing fades back in, and
+   skipping (next / previous) dips the song out before the next one rises in — nothing starts or stops
+   with a click. The crossfade between songs as they end (Settings → Crossfade) is separate. */
+const Fades = {
+  get on() { return LS.get('smoothFades', true) !== false; },
+  ok() { return this.on && P.ctx && P.ctx.state === 'running' && !Gapless.next?.cs; },
+  ramp(el, from, to, ms) { const g = P.gains.get(el); if (!g) return; const t = P.ctx.currentTime; g.gain.cancelScheduledValues(t); g.gain.setValueAtTime(from, t); g.gain.linearRampToValueAtTime(to, t + ms / 1000); },
+  pend: 0, rise: false,
+};
+{
+  const pause0 = P.pause.bind(P), play0 = P.play.bind(P), next0 = P.next.bind(P), prev0 = P.prev.bind(P);
+  P.pause = function () {
+    clearTimeout(Fades.pend);
+    if (!Fades.ok() || this.audio.paused) return pause0();
+    const el = this.audio; Fades.ramp(el, 1, 0, 180);
+    Fades.pend = setTimeout(() => { if (el === P.audio) pause0(); P.gainTo(el, 1); }, 190);
+  };
+  P.play = function () {
+    const fading = !!Fades.pend; clearTimeout(Fades.pend); Fades.pend = 0;
+    if (Fades.on && P.ctx) { const el = this.audio; if (!el.paused && fading) { Fades.ramp(el, 0.3, 1, 220); return; } P.gainTo(el, 0); play0(); setTimeout(() => P.ctx && Fades.ramp(el, 0, 1, 260), 30); return; }
+    play0();
+  };
+  const dip = (go) => {
+    if (!Fades.ok() || P.audio.paused) return go();
+    const el = P.audio; Fades.ramp(el, 1, 0, 140);
+    setTimeout(() => { go(); if (P.audio !== el || el.src) { P.gainTo(P.audio, 0); Fades.rise = true; } P.gainTo(el, 1); }, 150);
+  };
+  P.next = function (user) { if (!user) return next0(user); dip(() => next0(user)); };
+  P.prev = function () { dip(() => prev0()); };
+  onAudio('playing', () => { if (!Fades.rise) return; Fades.rise = false; if (P.ctx) Fades.ramp(P.audio, 0, 1, 260); });
+  // a safety net: never leave a song silent if it didn't start
+  onAudio('pause', () => { if (Fades.rise && P.ctx) { Fades.rise = false; P.gainTo(P.audio, 1); } });
+}

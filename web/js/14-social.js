@@ -626,3 +626,70 @@ $('#seekBar').addEventListener('pointerdown', (e) => {
   const box = e.currentTarget.getBoundingClientRect(), pos = clamp((e.clientX - box.left) / box.width, 0, 1) * (r.s.dur || 0);
   Devices.cmd(r.id, { t: 'seek', pos });
 }, true);
+
+/* =====================================================================
+   (v37) LIBRARY RADIO — an endless mix from your own music, started from a song (or an album): songs
+   by the same artist and by related ones (Deezer's list, when there's a connection), the same genre,
+   the same years, the ones you rate highly and don't skip — with a little chance in it so it's never
+   the same twice, and no artist again too soon. It keeps adding as it plays; play something else and
+   it stops.
+   ===================================================================== */
+const LibRadio = {
+  on: false, seed: null, rel: new Map(), used: new Set(), recent: [], name: '',
+  pool() { return Object.values(S.tracks).filter((t) => !t.remote && !t.lazy && !t.off && !t.live && t.album_id && !t.id?.startsWith?.('v:')); },
+  async start(t) {
+    if (!t) return;
+    const a0 = S.albumById.get(t.album_id) || {};
+    this.seed = { id: t.id, artist: t.artist, art: norm(t.artist), genre: norm(a0.genre), year: +a0.year || 0 };
+    this.used = new Set([t.id]); this.recent = [norm(t.artist)]; this.rel = new Map();
+    this.name = `Library radio · ${t.artist}`;
+    const r = await api(`/api/related-artists?artist=${encodeURIComponent(t.artist)}`).catch(() => null);
+    (r?.artists || []).forEach((n, i) => this.rel.set(norm(n), 1 - i / 30));
+    const ids = this.pick(25);
+    if (!ids.length) return toast.err('Not enough music here for a radio yet');
+    this.on = true;
+    const cur = P.current();
+    if (cur && sameRec(cur, t)) P.enqueueSoft(ids, this.name);
+    else { P.playList([t.id, ...ids], 0); P.setSoft?.(1, this.name); }
+    this.mine = new Set(ids);
+    toast(`${this.name}: ${ids.length} songs, and more as it plays`);
+  },
+  score(c) {
+    const s = this.seed, a = S.albumById.get(c.album_id) || {}, art = norm(c.artist);
+    let v = 0;
+    if (art === s.art) v += 0.55;
+    v += (this.rel.get(art) || 0) * 0.9;
+    const g = norm(a.genre);
+    if (g && s.genre) { if (g === s.genre) v += 0.5; else if (g.split(' ').some((w) => w.length > 2 && s.genre.includes(w))) v += 0.25; }
+    const y = +a.year || 0; if (y && s.year) v += 0.3 * Math.max(0, 1 - Math.abs(y - s.year) / 15);
+    v += 0.15 * ((S.ratings[c.id] || 0) / 5) + 0.04 * Math.log1p(S.plays[c.id] || 0) - 0.08 * Math.min(3, S.skips[c.id] || 0);
+    return v + Math.random() * 0.35;
+  },
+  pick(n) {
+    const scored = this.pool().filter((c) => !this.used.has(c.id)).map((c) => [this.score(c), c]).sort((x, y) => y[0] - x[0]);
+    const out = [];
+    for (const [, c] of scored) {
+      if (out.length >= n) break;
+      const art = norm(c.artist);
+      if (this.recent.slice(-4).includes(art)) continue; // no artist again within four songs
+      if (out.some((id) => sameRec(S.tracks[id], c))) continue;
+      out.push(c.id); this.used.add(c.id); this.recent.push(art);
+    }
+    return out;
+  },
+  /** Near the end of what it queued: more. */
+  keepGoing() {
+    if (!this.on) return;
+    const left = P.queue.length - P.idx - 1;
+    if (left > 5) return;
+    if (!P.queue.slice(P.idx).some((id) => this.mine?.has(id))) { this.on = false; return; } // something else is playing now
+    const more = this.pick(15); if (!more.length) return;
+    more.forEach((id) => this.mine.add(id));
+    P.queue.push(...more); P.saveQ(); Drawers.renderQueue();
+  },
+};
+onAudio('playing', () => LibRadio.keepGoing());
+{ // playing something else ends the radio
+  const pl = P.playList.bind(P);
+  P.playList = function (ids, start, shuffle) { if (LibRadio.on && !(ids?.[0] === LibRadio.seed?.id && ids.length > 1 && LibRadio.mine?.has(ids[1]))) LibRadio.on = false; return pl(ids, start, shuffle); };
+}

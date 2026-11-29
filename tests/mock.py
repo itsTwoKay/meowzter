@@ -51,6 +51,11 @@ class H(http.server.BaseHTTPRequestHandler):
         u = urllib.parse.urlparse(self.path)
         if u.path.endswith("music.youtube.com/"):
             return self.send(200, b'<html><script>ytcfg.set({"INNERTUBE_CLIENT_VERSION":"1.20261101.01.00","VISITOR_DATA":"CgtWaXNpdG9yMTIz"})</script></html>', "text/html")
+        if u.path.startswith("/__/translate.googleapis.com/translate_a/single"):  # (v37) "translates" by tagging each line
+            q = urllib.parse.parse_qs(u.query)
+            text, tl = q.get("q", [""])[0], q.get("tl", ["en"])[0]
+            out = "\n".join(f"[{tl}] {l}" if l.strip() else "" for l in text.split("\n"))
+            return self.send(200, [[[out, text]], None, "es" if tl != "es" else "en"])
         if u.path.startswith("/__/www.youtube.com/oembed"):
             return self.send(200, {"title": "Mock Artist - Linked Song (Official Video)", "author_name": "Mock Artist - Topic", "thumbnail_url": "https://i.ytimg.com/vi/abc/hqdefault.jpg"})
         if u.path.startswith("/__/ws.audioscrobbler.com/2.0"):

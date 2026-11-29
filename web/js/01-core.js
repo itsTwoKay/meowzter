@@ -1445,7 +1445,7 @@ function renderMainInner(main) {
   if (S.source.kind === 'spplaylist') return renderSpPlaylist(main);
   if (S.source.kind === 'implaylist') return renderStreamPlaylist(main, Imports.get(S.source.id), true);
   if (S.source.kind === 'friend') return Buddies.renderFriend(main);
-  if (S.source.kind === 'shared') return renderStreamPlaylist(main, Buddies.sharedPl(S.source.id), 'shared');
+  if (S.source.kind === 'shared') { renderStreamPlaylist(main, Buddies.sharedPl(S.source.id), 'shared'); Buddies.hereLine(); return; }
   if (S.source.kind === 'radio') return renderStreamPlaylist(main, Radio.get(S.source.id), 'radio');
   if (S.source.kind === 'webpl') return renderStreamPlaylist(main, WebPl.get(S.source.id), 'web');
   if (S.source.kind === 'liked') return renderStreamPlaylist(main, { id: 'liked', bid: 'sp:liked', name: 'Liked Songs', service: 'spotify', kind: 'playlist', tracks: Spot.liked || [], heart: true, url: 'https://open.spotify.com/collection/tracks' }, false);
@@ -2297,13 +2297,13 @@ function renderStreamPlaylist(main, p, imported) {
       <div class="spl-id">${radio ? `<small class="radio-lbl">${icon('radio')} ${p.seed?.album && !p.seed?.title ? 'Album' : 'Song'} radio</small>` : `<small>${icon(p.service === 'spotify' ? 'cloud' : 'popout')} ${esc(svc.name)} ${p.kind === 'album' ? 'album' : 'playlist'}</small>`}<h1>${esc(p.name)}</h1>${desc ? `<p class="spl-desc">${esc(desc)}</p>` : ''}
         <p class="spl-meta">${[p.owner ? `by ${p.kind === 'album' || p.service === 'deezer' ? artistLinks(p.owner) : esc(p.owner)}` : '', `${p.tracks.length || p.total} songs`, ms ? fmtLong(ms / 1000) : '', `<b>${mine.length}</b> on this computer`].filter(Boolean).join(' · ')}</p>
         <div class="stage-actions"><button class="bubble pink" data-spl="play" ${rows.length ? '' : 'disabled'}>${icon('play')} Play</button><button class="bubble" data-spl="shuffle" ${rows.length ? '' : 'disabled'}>${icon('shuffle')} Shuffle</button>${missing && !(web && p.kind === 'album') ? `<button class="bubble" data-spl="getall">${icon('dl')} Download</button>` : ''}${p.url ? `<button class="bubble" data-spl="open">${icon('popout')} ${esc(svc.open)}</button>` : ''}${imported === true ? `<button class="bubble" data-spl="more" aria-label="More">•••</button>` : ''}${radio ? `<button class="bubble" data-spl="keep">${icon('plus')} Save as playlist</button>` : ''}${shared ? `${Buddies.me().on && P.current() ? `<button class="bubble" data-spl="host">${icon('peers')} Play together</button>` : ''}<button class="bubble" data-spl="mirror">${icon('cloud')} ${p.sp ? 'Update Spotify' : 'Keep on Spotify'}</button><button class="bubble" data-spl="shmore" aria-label="More">•••</button>` : ''}${web && p.kind !== 'album' ? `<button class="bubble" data-spl="save">${icon('plus')} Save to library</button>` : ''}${web && p.kind === 'album' ? `<button class="bubble" data-spl="getal">${icon('dl')} Download</button><button class="bubble" data-spl="almore" aria-label="More">•••</button>` : ''}</div></div></div>
-    ${p.error ? `<p class="muted spl-note">${esc(p.error)}. It still opens in ${esc(svc.name)}.</p>` : ''}${p.note ? `<p class="muted spl-note">${esc(p.note)}</p>` : ''}
+    ${p.error ? `<p class="muted spl-note">${esc(p.error)}. It still opens in ${esc(svc.name)}.</p>` : ''}${p.note ? `<p class="muted spl-note">${esc(p.note)}</p>` : ''}${shared ? '<p class="spl-here" id="splHere"></p>' : ''}
     ${rows.length ? `<div class="art-row art-head" aria-hidden="true"><span class="n">#</span><span></span><span class="tt2">Title</span><span class="al">Album</span><span class="where"></span><span class="d">${icon('clock')}</span></div>` : ''}
     <div class="art-list" id="splList">${rows.map((r, i) => {
       const t = r.t, lt = r.id && S.tracks[r.id], al = lt && S.albumById.get(lt.album_id);
       const th = al && al.has_art ? coverUrl(al, true) : img(t.thumb);
       const wid = r.id ? '' : Stream.id(t), wt = wid && S.tracks[wid], st = Stream.state(wt), now = (r.id || wid) === cur;
-      return `<div class="art-row${r.id ? '' : ' remote'}${st === 'ready' ? ' streamed' : st === 'find' ? ' finding' : ''}${now ? ' now' : ''}" data-i="${i}"${wid ? ` data-w="${wid}"` : ` data-tid="${r.id}"`} role="button" tabindex="0" draggable="true">
+      return `<div class="art-row${t.fresh ? ' fresh' : ''}${r.id ? '' : ' remote'}${st === 'ready' ? ' streamed' : st === 'find' ? ' finding' : ''}${now ? ' now' : ''}" data-i="${i}"${wid ? ` data-w="${wid}"` : ` data-tid="${r.id}"`} role="button" tabindex="0" draggable="true">
         <span class="n">${i + 1}</span><span class="thumb">${th ? `<img src="${th}" alt="" loading="lazy" decoding="async">` : ''}${now ? WAVE : ''}</span>
         <span class="tt2"><b>${esc(t.title)}${t.explicit ? ' <span class="tl-e">E</span>' : ''}</b><small>${artistLinks(t.artist)}${t.by ? ` <span class="by">· ${esc(t.by)}</span>` : ''}</small></span>
         <span class="al">${t.album ? `<a class="al-link" data-rowal="${i}">${esc(t.album)}</a>` : ''}</span><span class="where">${r.id ? '' : icon('cloud')}</span><span class="d">${t.ms ? fmt(t.ms / 1000) : ''}</span></div>`;
@@ -2341,7 +2341,12 @@ function renderStreamPlaylist(main, p, imported) {
     sel: '.art-row', rows: () => $$('.art-row', list), index: (r) => +r.dataset.i,
     move: (from, at) => {
       const tracks = ListSort.moved(p.tracks, from, at);
-      if (shared) Buddies.saveShared(p.id, tracks);
+      if (shared) {
+        // (v37) by song: which ones moved, and which song they now come before
+        const ks = from.map((i) => p.tracks[i]?.k).filter(Boolean), end = tracks.findIndex((t) => t.k === ks.at(-1));
+        if (ks.length === from.length) { Buddies.editShared(p.id, [{ op: 'move', k: ks, before: tracks[end + 1]?.k || null }]); return; }
+        Buddies.saveShared(p.id, tracks);
+      }
       else if (radio) { const r = Radio.get(p.id); if (r) { r.tracks = tracks; LS.set('radios', Radio.list); } }
       else if (web) { const w = WebPl.get(p.id); if (w) { w.tracks = tracks; WebPl.put(w); } }
       else if (imported === true) { const im = Imports.get(p.id); if (im) { im.tracks = tracks; api(`/api/import/playlist/${encodeURIComponent(p.id)}`, { method: 'PUT', body: { tracks } }).catch((e) => toast.err(e.message)); } }
@@ -2368,7 +2373,9 @@ function renderStreamPlaylist(main, p, imported) {
   list.oncontextmenu = (e) => {
     const row = e.target.closest('.art-row'); if (!row) return; e.preventDefault();
     const r = rows[+row.dataset.i];
-    if (r.id) return trackMenu([r.id], e.clientX, e.clientY);
+    // (v37) a shared playlist's songs can be taken out by anyone it's shared with
+    const takeOut = shared && r.t.k ? { label: 'Remove from this playlist', act: () => Buddies.editShared(p.id, [{ op: 'remove', k: [r.t.k] }]) } : null;
+    if (r.id) return trackMenu([r.id], e.clientX, e.clientY, takeOut ? { extra: [takeOut] } : {});
     const t = r.t, al = String(t.album || '').trim();
     Menu.show(e.clientX, e.clientY, [
       ...Want.song({ ...t, image: t.thumb, play: () => act(row) }, [
@@ -2380,6 +2387,7 @@ function renderStreamPlaylist(main, p, imported) {
       t.url ? { label: svc.open, act: () => window.open(t.url, '_blank', 'noopener') } : null,
       { label: 'Copy artist and album title', act: () => copyText(`${t.artist} - ${al || t.title}`, 'Copied'), disabled: !al },
       { label: `Choose how to get all ${missing}…`, act: () => SlskBatch.open(batch) },
+      takeOut ? '-' : null, takeOut,
     ].filter(Boolean));
   };
 }
