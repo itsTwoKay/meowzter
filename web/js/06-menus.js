@@ -374,9 +374,16 @@ const AppMenu = {
         { label: 'Lyrics', key: 'L', check: Fsl.open, act: () => openLyrics() },
         { label: 'Equalizer', key: 'V', act: () => toggleEq(undefined, $('#miniViz')) },
         '-',
-        { label: 'Bigger albums', key: 'Ctrl++', act: () => Density.step(1) },
-        { label: 'Smaller albums', key: 'Ctrl+−', act: () => Density.step(-1) },
-        { label: 'Usual size', key: 'Ctrl+0', act: () => Density.step(0) },
+        { label: 'Interface size', sub: [
+          { label: 'Bigger', key: 'Ctrl++', act: () => UiScale.step(1) },
+          { label: 'Smaller', key: 'Ctrl+−', act: () => UiScale.step(-1) },
+          { label: `Usual (now ${Math.round(UiScale.v * 100)}%)`, key: 'Ctrl+0', act: () => UiScale.step(0) },
+        ] },
+        { label: 'Album size', sub: [
+          { label: 'Bigger albums', key: 'Ctrl+Shift++', act: () => Density.step(1) },
+          { label: 'Smaller albums', key: 'Ctrl+Shift+−', act: () => Density.step(-1) },
+          { label: 'Fit the window', key: 'Ctrl+Shift+0', act: () => Density.step(0) },
+        ] },
         '-',
         { label: 'Dark', check: Theme.dark, act: () => Theme.toggle() },
         { label: 'Less motion', check: lessMotion(), act: () => { const on = !lessMotion(); LS.set('lessMotion', on); document.documentElement.classList.toggle('less-motion', on); } },
@@ -416,7 +423,6 @@ const AppMenu = {
         { label: Party.hosting() ? 'End the listening party' : 'Start a listening party', act: () => Party.click({ currentTarget: $('#partyBtn'), target: $('#partyBtn') }) },
         '-',
         { label: 'Account…', act: set('account') },
-        { label: 'Run your own Hub…', act: () => { Settings.open('account'); setTimeout(() => HubSetup.open(), 50); } },
       ] },
       { label: 'Help', sub: [
         { label: 'Keyboard shortcuts', act: set('keyboard') },
@@ -429,7 +435,7 @@ const AppMenu = {
         { label: 'About Meowzter', act: set('about') },
       ] },
     ], { minWidth: 170, cls: 'app-menu', owner: this.btn });
-    this.btn.setAttribute('aria-expanded', 'true');
+    this.btn.setAttribute('aria-expanded', 'true'); Menu.owner = this.btn;
   },
 };
 AppMenu.btn.addEventListener('pointerdown', (e) => {
@@ -442,5 +448,29 @@ AppMenu.btn.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key 
 addEventListener('keydown', (e) => { if ((e.ctrlKey || e.metaKey) && e.key === ',') { e.preventDefault(); Settings.open(); } });
 { // the button looks pressed while its menu is open
   const close = Menu.close.bind(Menu);
-  Menu.close = function () { close(); AppMenu.btn.setAttribute('aria-expanded', 'false'); };
+  Menu.close = function () { close(); Menu.owner = null; AppMenu.btn.setAttribute('aria-expanded', 'false'); };
 }
+
+/* (v36) The web page's own right-click menu (Back, Refresh, Save as, Print…) never shows: anywhere
+   Meowzter has no menu of its own, right-click does nothing — except in text, which gets Cut, Copy,
+   Paste and Select all, and selected words, which can be copied. */
+addEventListener('contextmenu', (e) => {
+  if (e.defaultPrevented) return;
+  e.preventDefault();
+  const f = e.target.closest?.('input:not([type=range]):not([type=checkbox]):not([type=radio]):not([type=color]), textarea, [contenteditable=""], [contenteditable="true"]');
+  const sel = String(getSelection?.() || '');
+  if (f) {
+    f.focus();
+    const ro = f.readOnly || f.disabled, has = f.selectionStart !== f.selectionEnd || (f.isContentEditable && sel);
+    const put = async () => { try { const t = await navigator.clipboard.readText(); if (t) document.execCommand('insertText', false, t); } catch { document.execCommand('paste'); } };
+    Menu.show(e.clientX, e.clientY, [
+      { label: 'Cut', key: 'Ctrl+X', disabled: ro || !has, act: () => document.execCommand('cut') },
+      { label: 'Copy', key: 'Ctrl+C', disabled: !has, act: () => document.execCommand('copy') },
+      { label: 'Paste', key: 'Ctrl+V', disabled: ro, act: put },
+      '-',
+      { label: 'Select all', key: 'Ctrl+A', act: () => (f.select ? f.select() : document.execCommand('selectAll')) },
+    ], { minWidth: 160 });
+  } else if (sel.trim()) {
+    Menu.show(e.clientX, e.clientY, [{ label: 'Copy', key: 'Ctrl+C', act: () => navigator.clipboard.writeText(sel).catch(() => document.execCommand('copy')) }], { minWidth: 140 });
+  }
+});

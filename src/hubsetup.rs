@@ -30,6 +30,10 @@ const INSTALL: &str = include_str!("../hub/deploy/install.sh");
 const UPDATE: &str = include_str!("../hub/deploy/update.sh");
 const SERVICE: &str = include_str!("../hub/deploy/meowzter-hub.service");
 const CADDY: &str = include_str!("../hub/deploy/Caddyfile");
+const AUTOUPD: &str = include_str!("../hub/deploy/autoupdate.sh");
+const DOMAIN_SH: &str = include_str!("../hub/deploy/domain.sh");
+const UPD_SVC: &str = include_str!("../hub/deploy/meowzter-hub-update.service");
+const UPD_TIMER: &str = include_str!("../hub/deploy/meowzter-hub-update.timer");
 
 /// The steps, as the page lists them.
 const STEPS: [&str; 8] = ["Checking your DigitalOcean account", "Creating the server", "Pointing the address at it", "Waiting for it to start", "Installing the Hub", "Turning on HTTPS", "Making your account", "Signing in"];
@@ -211,7 +215,7 @@ fn stage_files() -> Result<Vec<PathBuf>> {
     let d = std::env::temp_dir().join("meowzter-hub-upload");
     let _ = std::fs::remove_dir_all(&d);
     std::fs::create_dir_all(&d)?;
-    let files = [("meowzter-hub", bin), ("install.sh", INSTALL.replace("\r\n", "\n").into_bytes()), ("update.sh", UPDATE.replace("\r\n", "\n").into_bytes()), ("meowzter-hub.service", SERVICE.replace("\r\n", "\n").into_bytes()), ("Caddyfile", CADDY.replace("\r\n", "\n").into_bytes())];
+    let files = [("meowzter-hub", bin), ("install.sh", INSTALL.replace("\r\n", "\n").into_bytes()), ("update.sh", UPDATE.replace("\r\n", "\n").into_bytes()), ("meowzter-hub.service", SERVICE.replace("\r\n", "\n").into_bytes()), ("Caddyfile", CADDY.replace("\r\n", "\n").into_bytes()), ("autoupdate.sh", AUTOUPD.replace("\r\n", "\n").into_bytes()), ("domain.sh", DOMAIN_SH.replace("\r\n", "\n").into_bytes()), ("meowzter-hub-update.service", UPD_SVC.replace("\r\n", "\n").into_bytes()), ("meowzter-hub-update.timer", UPD_TIMER.replace("\r\n", "\n").into_bytes())];
     let mut out = vec![];
     for (n, b) in files {
         let p = d.join(n);
@@ -224,7 +228,7 @@ fn upload(ip: &str) -> Result<()> {
     let dir = remote_dir();
     ssh(ip, &format!("mkdir -p {dir}"))?;
     scp(ip, &stage_files()?, &format!("{dir}/"))?;
-    ssh(ip, &format!("chmod +x {dir}/meowzter-hub {dir}/install.sh {dir}/update.sh"))?;
+    ssh(ip, &format!("chmod +x {dir}/meowzter-hub {dir}/install.sh {dir}/update.sh {dir}/autoupdate.sh"))?;
     Ok(())
 }
 fn install_cmd(host: &str) -> String {
@@ -437,6 +441,38 @@ fn finish(res: Result<String>) {
     }
 }
 
+/// (v36) The Meowzter that set up the server keeps it up to date by itself: a little after start, if
+/// the Hub out there is an older version than the one this app carries, it's updated quietly (the Hub
+/// also fetches new releases from GitHub on its own; this covers the first step to that, and builds
+/// that aren't released).
+pub fn auto_update_later() {
+    if test_mode() {
+        return;
+    }
+    std::thread::spawn(|| {
+        std::thread::sleep(std::time::Duration::from_secs(90));
+        let Some(i) = info() else { return };
+        if HUB_BIN.is_none() {
+            return;
+        }
+        let host = i["host"].as_str().unwrap_or_default().to_string();
+        if host.is_empty() {
+            return;
+        }
+        let theirs = ureq::get(&format!("https://{host}/api/config")).call().ok().and_then(|mut r| r.body_mut().read_json::<Value>().ok()).and_then(|v| v["version"].as_str().map(String::from)).unwrap_or_default();
+        let ours = env!("CARGO_PKG_VERSION");
+        let older = |a: &str, b: &str| {
+            let p = |s: &str| s.split('.').map(|x| x.parse::<u64>().unwrap_or(0)).collect::<Vec<_>>();
+            p(a) < p(b)
+        };
+        if theirs.is_empty() || older(&theirs, ours) {
+            if begin("update", &UPDATE_STEPS) {
+                finish(update());
+            }
+        }
+    });
+}
+
 // ---------------------------------------------------------------- for the page
 
 pub fn routes<St: Clone + Send + Sync + 'static>() -> Router<St> {
@@ -445,6 +481,7 @@ pub fn routes<St: Clone + Send + Sync + 'static>() -> Router<St> {
         .route("/api/hubsetup/start", post(start))
         .route("/api/hubsetup/update", post(start_update))
         .route("/api/hubsetup/remove", post(remove))
+        .route("/api/hubsetup/address", post(start_address))
 }
 async fn state() -> Json<Value> {
     let j = su().job.lock();
@@ -499,6 +536,37 @@ async fn start_update() -> Response {
     }
     tokio::spawn(async move {
         let res = tokio::task::spawn_blocking(update).await.unwrap_or_else(|e| Err(anyhow!("{e}")));
+        finish(res);
+    });
+    state().await.into_response()
+}
+/// (v36) The server gets a new address (a domain bought for it); the old one keeps working.
+async fn start_address(Json(r): Json<Value>) -> Response {
+    let new = r["host"].as_str().unwrap_or_default().trim().trim_start_matches("https://").trim_end_matches('/').to_lowercase();
+    if new.is_empty() || !new.contains('.') || new.contains(' ') || !new.chars().all(|c| c.is_ascii_alphanumeric() || c == '.' || c == '-') {
+        return bad("Type the new address, like music.example.com");
+    }
+    let Some(i) = info() else { return bad("No server set up from here") };
+    if !begin("address", &UPDATE_STEPS) {
+        return bad("Already busy");
+    }
+    tokio::spawn(async move {
+        let res = tokio::task::spawn_blocking(move || -> Result<String> {
+            let (ip, old) = (i["ip"].as_str().unwrap_or_default().to_string(), i["host"].as_str().unwrap_or_default().to_string());
+            step(0, &new);
+            wait_ssh(&ip, 60)?;
+            step(1, "");
+            upload(&ip)?;
+            ssh(&ip, &format!("cd {} && bash update.sh {} && bash domain.sh {new} {old}", remote_dir(), repo()))?;
+            step(2, "");
+            wait_https(&new, 180)?;
+            let mut v = i.clone();
+            v["host"] = json!(new);
+            save_info(&v);
+            Ok(site(&new))
+        })
+        .await
+        .unwrap_or_else(|e| Err(anyhow!("{e}")));
         finish(res);
     });
     state().await.into_response()

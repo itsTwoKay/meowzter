@@ -1618,7 +1618,9 @@ const VGrid = {
     const hh = headH(); main.style.setProperty('--head-h', hh + 'px');
     const gw = host.clientWidth; if (gw < 50) return;
     const avail = main.clientHeight - hh, textH = 46;
-    if (!Grid.cols || !Grid.rows) Grid.fit(gw, avail, textH);
+    const onPhone = document.documentElement.classList.contains('phone');
+    if (onPhone) { Grid.cols = 2; Grid.rows = Math.max(1, Math.round(avail / ((gw - 20) / 2 + textH + 30))); } // (v36) two across on a phone, as many rows as fit
+    else if (!Grid.cols || !Grid.rows) Grid.fit(gw, avail, textH);
     const c = Grid.cols, cg = c > 8 ? 12 : 20, colW = (gw - (c - 1) * cg) / c, aspect = FLAT ? 1 : 400 / 440;
     // each row gets an equal share of the height; the cover is as big as the column and that share allow
     const slot = avail / Grid.rows, small = colW < 130;
@@ -1627,7 +1629,10 @@ const VGrid = {
     const tileH = Math.round(aw * aspect + tH);
     // too few rows for albums this narrow would leave tall empty bands: fit whole rows of them instead
     let gap = Math.max(16, slot - tileH);
-    if (gap > Math.max(40, tileH * 0.4)) { const eff = Math.max(Grid.rows, Math.floor(avail / (tileH + Math.max(24, tileH * 0.18)))); gap = Math.max(16, avail / eff - tileH); }
+    // (v36) the rows asked for are the rows shown: columns too many for albums that big (an older
+    // setting) are brought down to fit, instead of extra rows squeezing in
+    if (gap > Math.max(40, tileH * 0.4) && !this._fixing && !onPhone) { this._fixing = true; Grid.link('rows'); Grid.save(); try { return this.layout(keep); } finally { this._fixing = false; } }
+
     const rowH = tileH + gap, HEAD = 52, rows = [];
     let y = 0;
     for (const g of this.groups) {
@@ -1801,14 +1806,30 @@ const Grid = {
   save() { LS.set('gridCols', this.cols); LS.set('gridRows', this.rows); for (const k of ['cols', 'rows']) { const b = $(`#gd-${k}`); if (b) b.textContent = this[k]; } },
   /** A sensible starting point for this window: albums about 190 px wide. */
   fit(gw, avail, textH) {
-    const cg = 20; this.cols = clamp(Math.floor((gw + cg) / (190 + cg)), 1, 24);
+    const cg = 20; this.cols = document.documentElement.classList.contains('phone') ? 2 : clamp(Math.floor((gw + cg) / (190 + cg)), 1, 24); // (v36) two across on a phone
     const colW = (gw - (this.cols - 1) * cg) / this.cols;
     this.rows = clamp(Math.round(avail / (colW * (FLAT ? 1 : 400 / 440) + textH + 30)), 1, 12);
     this.save();
   },
   bump(k, d) {
     this[k] = clamp((this[k] || 1) + d, 1, k === 'cols' ? 24 : 12);
+    this.link(k);
     this.save(); flipTiles(() => { if (S.view === 'grid' && VGrid.host?.isConnected) VGrid.layout(true); });
+  },
+  /** (v36) Columns and rows go together: asking for 2 rows makes the albums big enough that exactly 2
+      rows fill the window (so fewer across), and asking for more columns brings as many rows as fit. */
+  link(k) {
+    const main = $('#main'), host = VGrid.host; if (!host?.isConnected) return;
+    const gw = host.clientWidth, avail = main.clientHeight - headH(), aspect = FLAT ? 1 : 400 / 440;
+    if (gw < 50 || avail < 50) return;
+    const across = (aw) => { let c = clamp(Math.floor((gw + 20) / (aw + 20)), 1, 24); if (c > 8) c = clamp(Math.floor((gw + 12) / (aw + 12)), 1, 24); return c; };
+    if (k === 'rows') {
+      const aw = Math.max(48, (avail / this.rows - 46 - 16) / aspect);
+      this.cols = across(aw);
+    } else {
+      const cg = this.cols > 8 ? 12 : 20, colW = (gw - (this.cols - 1) * cg) / this.cols, tH = colW < 130 ? 40 : 46;
+      this.rows = clamp(Math.floor(avail / (colW * aspect + tH + 16)), 1, 12);
+    }
   },
 };
 const Density = {
@@ -1826,15 +1847,27 @@ const Density = {
 };
 const headH = () => $('#main > .view-title')?.offsetHeight || 0;
 function fitGrid() { if (S.view === 'grid' && VGrid.host?.isConnected) VGrid.layout(true); }
-{ let fitRaf = 0, lastW = 0, lastH = 0;
+/* (v36) While the sidebar or queue slides open, or you drag an edge, the albums don't get rebuilt every
+   frame (that's what made it stutter with a big library): the grid is held at the width it had and
+   scaled as one picture, on the graphics card, and laid out for real once the size settles. */
+{ let fitRaf = 0, lastW = 0, lastH = 0, base = 0, settle = 0;
+  const live = () => S.view === 'grid' && S.source.kind === 'library' && VGrid.host?.isConnected;
+  const thaw = () => { const h = VGrid.host; base = 0; if (h) { h.style.width = ''; h.style.transform = ''; h.style.transformOrigin = ''; } if (live()) VGrid.layout(true); };
   new ResizeObserver(() => {
     cancelAnimationFrame(fitRaf);
     fitRaf = requestAnimationFrame(() => {
-      const m = $('#main'); if (m.clientWidth === lastW && m.clientHeight === lastH) return;
-      lastW = m.clientWidth; lastH = m.clientHeight;
-      if (S.view === 'grid' && S.source.kind === 'library' && VGrid.host?.isConnected) VGrid.layout(true);
+      const m = $('#main'), w = m.clientWidth, hgt = m.clientHeight; if (w === lastW && hgt === lastH) return;
+      const glide = w !== lastW && hgt === lastH && lastW > 0 && live();
+      const was = lastW; lastW = w; lastH = hgt;
+      clearTimeout(settle);
+      if (!glide) { if (base) thaw(); else if (live()) VGrid.layout(true); return; }
+      const h = VGrid.host;
+      if (!base) { base = was; h._w0 = h.clientWidth; h.style.width = h._w0 + 'px'; h.style.transformOrigin = '0 0'; }
+      h.style.transform = `scale(${(h._w0 + (w - base)) / h._w0})`;
+      settle = setTimeout(thaw, $('#body').classList.contains('resizing') ? 400 : 120);
     });
   }).observe($('#main'));
+  Grid.thaw = thaw;
 }
 
 /* Selecting albums: Ctrl+click adds or removes one, Shift+click takes everything between it and the

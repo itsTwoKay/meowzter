@@ -338,7 +338,9 @@ async fn sp_status(h: HeaderMap) -> Json<Value> {
     let badge = badge_file().is_some();
     Json(json!({
         "client_id": c.spotify_client_id,
-        "configured": !c.spotify_client_id.is_empty(),
+        "configured": !c.spotify_client_id.is_empty() || !BUILTIN_SP.is_empty(),
+        "builtin": c.spotify_client_id.is_empty() && !BUILTIN_SP.is_empty(),
+        "builtin_available": !BUILTIN_SP.is_empty(),
         "connected": c.spotify.is_some(),
         "user": c.spotify.as_ref().map(|t| t.user.clone()),
         "albums": count,
@@ -370,16 +372,35 @@ async fn sp_config(Json(r): Json<SpConfigReq>) -> Response {
     Json(json!({ "ok": true })).into_response()
 }
 
+/// (v36) Meowzter's own Spotify app (set when building, MEOWZTER_SPOTIFY_ID): with it, connecting is
+/// just "Connect → Agree" — no app of your own to make. Spotify sends you back to Meowzter's website,
+/// which hands the sign-in to the Meowzter on your computer. Your own Client ID, if you set one, wins.
+const BUILTIN_SP: &str = match option_env!("MEOWZTER_SPOTIFY_ID") {
+    Some(v) => v,
+    None => "",
+};
+const SP_SITE: &str = match option_env!("MEOWZTER_HUB_URL") {
+    Some(u) if !u.is_empty() => u,
+    _ => "https://meowzter.duckdns.org",
+};
+/// The Spotify app in use: yours, or Meowzter's.
+fn sp_client() -> (String, bool) {
+    let own = on().conn.lock().spotify_client_id.clone();
+    if own.is_empty() && !BUILTIN_SP.is_empty() { (BUILTIN_SP.to_string(), true) } else { (own, false) }
+}
+
 async fn sp_login(h: HeaderMap) -> Response {
-    let client = on().conn.lock().spotify_client_id.clone();
+    let (client, builtin) = sp_client();
     if client.is_empty() {
         return bad(StatusCode::BAD_REQUEST, "Add your Spotify Client ID first.");
     }
     use sha2::Digest;
     let verifier = b64url(&random_bytes::<64>());
     let challenge = b64url(&sha2::Sha256::digest(verifier.as_bytes()));
-    let state = b64url(&random_bytes::<18>());
-    let redirect = redirect_uri(&h);
+    // Meowzter's app comes back by way of the website, which needs to know which port this copy is on
+    let port = h.get(header::HOST).and_then(|v| v.to_str().ok()).and_then(|x| x.rsplit_once(':')).map(|(_, p)| p.to_string()).filter(|p| p.chars().all(|c| c.is_ascii_digit())).unwrap_or_else(|| "7790".into());
+    let state = if builtin { format!("{}.{port}", b64url(&random_bytes::<18>())) } else { b64url(&random_bytes::<18>()) };
+    let redirect = if builtin { format!("{}/sp/callback", SP_SITE.trim_end_matches('/')) } else { redirect_uri(&h) };
     {
         let mut p = on().pkce.lock();
         if p.len() > 20 {
@@ -422,7 +443,7 @@ async fn sp_callback(Query(q): Query<CallbackQ>) -> Response {
     let Some((verifier, redirect)) = on().pkce.lock().remove(&state) else {
         return page("Not connected", "This sign-in link has expired. Start again from Settings in Meowzter.").into_response();
     };
-    let client = on().conn.lock().spotify_client_id.clone();
+    let client = sp_client().0;
     let r = tokio::task::spawn_blocking(move || -> Result<SpTokens> {
         let mut resp = web()
             .post(format!("{}/api/token", accounts_base()))
@@ -469,7 +490,7 @@ fn html_esc(s: &str) -> String {
 fn access_token() -> Result<String> {
     let (t, client) = {
         let c = on().conn.lock();
-        (c.spotify.clone().ok_or_else(|| anyhow!("Not connected to Spotify"))?, c.spotify_client_id.clone())
+        (c.spotify.clone().ok_or_else(|| anyhow!("Not connected to Spotify"))?, if c.spotify_client_id.is_empty() { BUILTIN_SP.to_string() } else { c.spotify_client_id.clone() })
     };
     if t.expires_at > now() {
         return Ok(t.access);

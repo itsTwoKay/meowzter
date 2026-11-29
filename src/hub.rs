@@ -39,6 +39,12 @@ struct Live {
     party_link: String,
     party_told: String,
     friends: Vec<Value>,
+    /// (v36) news from the rest of the account (what each place is playing, commands), for the page
+    acct: std::collections::VecDeque<Value>,
+}
+static ACCT_WAKE: OnceLock<tokio::sync::Notify> = OnceLock::new();
+fn acct_wake() -> &'static tokio::sync::Notify {
+    ACCT_WAKE.get_or_init(tokio::sync::Notify::new)
 }
 
 struct HubLink {
@@ -54,6 +60,12 @@ fn h() -> Option<&'static HubLink> {
     H.get()
 }
 
+/// (v36) Meowzter's own Hub: where everyone signs in unless they choose another server.
+/// (Set MEOWZTER_HUB_URL when building to change it, e.g. once there's a bought domain.)
+pub const DEFAULT_HUB: &str = match option_env!("MEOWZTER_HUB_URL") {
+    Some(u) if !u.is_empty() => u,
+    _ => "https://meowzter.duckdns.org",
+};
 pub fn init(dir: PathBuf) {
     let path = dir.join("hub.json");
     let saved: Saved = std::fs::read(&path).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
@@ -269,6 +281,42 @@ fn handle(m: Value) {
                 let _ = tokio::task::spawn_blocking(move || hub_req(short(), "POST", "/api/dev/reply", Some(&reply))).await;
             });
         }
+        // (v36) the browser version wants a direct line to this computer: answer its offer
+        Some("webrtc") => {
+            let Some(hl) = h() else { return };
+            let id = m["id"].as_str().unwrap_or_default().to_string();
+            let sdp = m["sdp"].clone();
+            hl.rt.spawn(async move {
+                let (status, body) = match super::weblink::answer(sdp).await {
+                    Ok(a) => (200, a.to_string()),
+                    Err(e) => (500, json!({ "error": e.to_string() }).to_string()),
+                };
+                let reply = json!({ "device": super::buddies::my_id(), "id": id, "status": status, "body": body });
+                let _ = tokio::task::spawn_blocking(move || hub_req(short(), "POST", "/api/dev/reply", Some(&reply))).await;
+            });
+        }
+        // …or, where a direct line can't be made, one request passed through the Hub
+        Some("tunnel") => {
+            let Some(hl) = h() else { return };
+            let id = m["id"].as_str().unwrap_or_default().to_string();
+            let req = m["req"].clone();
+            hl.rt.spawn(async move {
+                let out = super::weblink::tunnel(req).await;
+                let reply = json!({ "device": super::buddies::my_id(), "id": id, "status": 200, "body": out.to_string() });
+                let _ = tokio::task::spawn_blocking(move || hub_req(short(), "POST", "/api/dev/reply", Some(&reply))).await;
+            });
+        }
+        // what another place on the account is playing, or a command for this one: for the page
+        Some("acct") => {
+            if let Some(hl) = h() {
+                let mut lv = hl.live.lock();
+                if lv.acct.len() > 200 {
+                    lv.acct.pop_front();
+                }
+                lv.acct.push_back(m);
+            }
+            acct_wake().notify_waiters();
+        }
         _ => {}
     }
 }
@@ -314,6 +362,60 @@ pub fn routes<St: Clone + Send + Sync + 'static>() -> Router<St> {
         .route("/api/hub/login", post(login))
         .route("/api/hub/link", post(link))
         .route("/api/hub/logout", post(logout))
+        .route("/api/hub/acct/poll", get(acct_poll))
+        .route("/api/hub/acct/state", post(acct_state))
+        .route("/api/hub/acct/cmd", post(acct_cmd))
+        .route("/api/hub/acct/states", get(acct_states))
+        .route("/api/hub/acct/devices", get(acct_devices))
+}
+
+// ---------------------------------------------------------------- (v36) one account, many places
+/// The page waits here (up to 20 s) for news from the rest of the account.
+async fn acct_poll() -> Json<Value> {
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(20);
+    loop {
+        let wake = acct_wake().notified();
+        if let Some(hl) = h() {
+            let mut lv = hl.live.lock();
+            if !lv.acct.is_empty() {
+                let out: Vec<Value> = lv.acct.drain(..).collect();
+                return Json(json!({ "msgs": out, "me": super::buddies::my_id() }));
+            }
+        }
+        if tokio::time::timeout_at(deadline, wake).await.is_err() {
+            return Json(json!({ "msgs": [], "me": super::buddies::my_id() }));
+        }
+    }
+}
+async fn hub_pass(method: &'static str, path: String, body: Option<Value>) -> Response {
+    if !up() {
+        return (StatusCode::SERVICE_UNAVAILABLE, Json(json!({ "error": "Not signed in" }))).into_response();
+    }
+    match tokio::task::spawn_blocking(move || hub_req(short(), method, &path, body.as_ref())).await {
+        Ok(Ok(v)) => Json(v).into_response(),
+        Ok(Err(e)) => (StatusCode::BAD_GATEWAY, Json(json!({ "error": e.to_string() }))).into_response(),
+        Err(e) => (StatusCode::INTERNAL_SERVER_ERROR, Json(json!({ "error": e.to_string() }))).into_response(),
+    }
+}
+/// This computer's own name (what the other places on the account call it).
+fn computer_name() -> String {
+    let n = std::env::var("COMPUTERNAME").or_else(|_| std::env::var("HOSTNAME")).ok().or_else(|| std::fs::read_to_string("/etc/hostname").ok()).map(|s| s.trim().to_string()).unwrap_or_default();
+    if n.is_empty() { if cfg!(target_os = "macos") { "Mac".into() } else { "Computer".into() } } else { n }
+}
+async fn acct_state(Json(mut r): Json<Value>) -> Response {
+    r["me"] = json!(super::buddies::my_id());
+    r["name"] = json!(computer_name());
+    hub_pass("POST", "/api/acct/state".into(), Some(r)).await
+}
+async fn acct_cmd(Json(mut r): Json<Value>) -> Response {
+    r["me"] = json!(super::buddies::my_id());
+    hub_pass("POST", "/api/acct/cmd".into(), Some(r)).await
+}
+async fn acct_states() -> Response {
+    hub_pass("GET", "/api/acct/states".into(), None).await
+}
+async fn acct_devices() -> Response {
+    hub_pass("GET", "/api/acct/devices".into(), None).await
 }
 async fn state() -> Json<Value> {
     let Some(hl) = h() else { return Json(json!({})) };
@@ -322,7 +424,7 @@ async fn state() -> Json<Value> {
     Json(json!({
         "url": s.url, "username": s.username, "signed_in": !s.token.is_empty(),
         "connected": lv.connected, "error": lv.error, "friends": lv.friends, "party_link": lv.party_link,
-        "default_url": option_env!("MEOWZTER_HUB_URL").unwrap_or(""),
+        "default_url": DEFAULT_HUB,
     }))
 }
 fn err(e: impl std::fmt::Display) -> Response {

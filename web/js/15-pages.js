@@ -465,6 +465,7 @@ const ArtistPage = {
       const p = q ? Math.max(4, q.pct || 0) : w ? Math.max(4, (w.done / Math.max(1, w.total)) * 100) : Date.now() - (this.asked?.get(k) || 0) < 60000 ? 4 : -1;
       c.classList.toggle('getting', p >= 0);
       if (p >= 0) c.style.setProperty('--p', (p / 100).toFixed(3)); else c.style.removeProperty('--p');
+      const pic = c.querySelector('.sr-pic'); if (pic) pic.dataset.pct = p >= 0 && (q?.pct || w) ? `${Math.round(p)}%` : '';
     }
   },
   /** The page under the header: popular songs, the records (have / missing), who else to hear. */

@@ -107,3 +107,26 @@ If you build Meowzter with `MEOWZTER_HUB_URL=https://hub.yourdomain.com`, the ad
 - **Online.** Each signed-in Meowzter keeps one long-poll open (at most 25 s). A copy counts as online while it keeps polling.
 - **Parties.** Starting a party while signed in gives it a link like `https://hub.yourdomain.com/p/ab12c`. Anyone with an account can open it and join from their own Meowzter.
 - **The website's Open Meowzter page** looks for Meowzter on this computer (on `127.0.0.1`, ports 7790–7795 and 7777–7780) and opens it in the browser. When you're signed in on the site, it passes along a one-time code, and the app asks before using it.
+
+## Keeping itself up to date (0.36)
+
+`install.sh` and `update.sh` put in `meowzter-hub-update.timer`: every hour it fetches the newest
+`meowzter-hub-linux-x64` from the GitHub releases (`HUB_GITHUB_REPO`) and, if its version is newer
+than the running one (`meowzter-hub --version`), swaps it in and restarts the Hub. `HUB_AUTO_UPDATE=0`
+in `/etc/meowzter-hub.env` turns that off. The Meowzter that set the server up also updates it when
+it carries a newer Hub.
+
+## The browser version (0.36)
+
+The Hub serves the app itself at `/app/`. A signed-in browser finds the account's computers
+(`/api/acct/devices`), sends a WebRTC offer to one through the Hub (`/api/acct/offer`) and from then
+on talks to it directly; a service worker (`/app/sw.js`) passes the app's `/api/…` requests down that
+connection. Where a direct connection can't be made, `/api/acct/tunnel` passes requests through the Hub
+(songs in 1.5 MB pieces). `/api/acct/state`, `/cmd` and `/poll` keep every computer and browser on an
+account in step (what's playing, play here, next…). None of it is stored: it lives in memory.
+
+## A domain of your own
+
+On the computer that set up the server: Settings → Account → the ⋯ next to *Your server* → *Move it to
+a new address*. Point the domain's A record at the server first; the old address keeps working. To
+make new copies of Meowzter use it, build with `MEOWZTER_HUB_URL=https://your.domain`.

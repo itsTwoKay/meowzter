@@ -24,5 +24,6 @@ for t in tests/test_api.py tests/test_ui.py; do
   echo "== $t"; python3 "$t" || FAIL=1
 done
 echo "== tests/test_hub.py"; python3 tests/test_hub.py $PROFILE "$T" || FAIL=1
+echo "== tests/test_web.py"; python3 tests/test_web.py $PROFILE "$T" || FAIL=1
 if [ -x /usr/sbin/sshd ]; then echo "== tests/test_hubsetup.py"; python3 tests/test_hubsetup.py $PROFILE "$T" || FAIL=1; else echo "== (skipping tests/test_hubsetup.py: needs openssh-server)"; fi
 [ $FAIL = 0 ] && echo "ALL PASSED" || { echo "SOME FAILED (logs in $T)"; exit 1; }

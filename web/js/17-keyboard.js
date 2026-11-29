@@ -23,11 +23,13 @@ addEventListener('keydown', (e) => {
   if ((e.ctrlKey || e.metaKey) && (e.key === 'a' || e.key === 'A') && !typing && S.view === 'grid' && S.source.kind === 'library' && VGrid.host?.isConnected && !Stage.open && !$('#modalRoot').innerHTML && !TagTab.on && !SlskTab.on) {
     e.preventDefault(); return AlbumSel.all();
   }
-  // Ctrl + / Ctrl − / Ctrl 0: album size (never the browser's page zoom)
-  if ((e.ctrlKey || e.metaKey) && !e.altKey && ['=', '+', '-', '_', '0'].includes(e.key) || ((e.ctrlKey || e.metaKey) && (e.code === 'NumpadAdd' || e.code === 'NumpadSubtract' || e.code === 'Numpad0'))) {
+  // (v36) Ctrl + / Ctrl − / Ctrl 0: the whole interface bigger or smaller (UI scale);
+  // with Shift as well: album size
+  if ((e.ctrlKey || e.metaKey) && !e.altKey && (['=', '+', '-', '_', '0', ')'].includes(e.key) || ['NumpadAdd', 'NumpadSubtract', 'Numpad0', 'Equal', 'Minus', 'Digit0'].includes(e.code))) {
     e.preventDefault();
-    const k = e.code === 'NumpadAdd' ? '+' : e.code === 'NumpadSubtract' ? '-' : e.code === 'Numpad0' ? '0' : e.key;
-    return Density.step(k === '0' ? 0 : k === '-' || k === '_' ? -1 : 1);
+    const k = /Add|Equal/.test(e.code) || e.key === '=' || e.key === '+' ? '+' : /Subtract|Minus/.test(e.code) || e.key === '-' || e.key === '_' ? '-' : '0';
+    const d = k === '0' ? 0 : k === '-' ? -1 : 1;
+    return e.shiftKey ? Density.step(d) : UiScale.step(d);
   }
   if ((e.ctrlKey || e.metaKey) && (e.key === 'e' || e.key === 'E') && !POP) { e.preventDefault(); return TagTab.on ? Tabs.switch(Tabs.active) : TagTab.show(); }
   // tabs work even while typing in the search box
@@ -85,3 +87,21 @@ addEventListener('keydown', (e) => {
   else if ($('#songsBody') && (e.ctrlKey || e.metaKey) && k === 'a') { e.preventDefault(); S.songs.forEach((_, i) => S.selected.add(i)); drawSongRows(true); }
 });
 
+
+/* (v36) UI scale: the whole interface bigger or smaller, remembered. In the desktop app the window's
+   own zoom does it (crisp, everything stays in proportion); in a browser the page is zoomed. */
+const UiScale = {
+  STEPS: [0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2],
+  get v() { return +LS.get('uiScale', 1) || 1; },
+  set(v) {
+    v = clamp(Math.round(v * 100) / 100, 0.5, 2.5); LS.set('uiScale', v);
+    if (window.ipc && window.__cdshelfDesktop) { window.ipc.postMessage('zoom:' + v); document.documentElement.style.zoom = ''; } else document.documentElement.style.zoom = v === 1 ? '' : v;
+    const b = $('#uiScaleVal'); if (b) b.textContent = Math.round(v * 100) + '%';
+  },
+  step(d) {
+    if (!d) return this.set(1);
+    const i = this.STEPS.findIndex((x) => x >= this.v - 0.001), cur = i < 0 ? this.STEPS.length - 1 : i;
+    this.set(this.STEPS[clamp(cur + d, 0, this.STEPS.length - 1)]);
+  },
+};
+if (UiScale.v !== 1) UiScale.set(UiScale.v);

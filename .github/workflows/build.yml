@@ -4,10 +4,15 @@
 name: build
 on:
   push:
-    branches: [main, master]
+    branches: [main, master, next]
     tags: ['v*']
   pull_request:
   workflow_dispatch:
+
+# (v36) Meowzter's own Spotify app (a repository variable, Settings → Secrets and variables → Actions →
+# Variables): with it, connecting Spotify is one click for everyone
+env:
+  MEOWZTER_SPOTIFY_ID: ${{ vars.MEOWZTER_SPOTIFY_ID }}
 
 jobs:
   # (v33) Meowzter Hub for Linux servers, built first: it goes inside every app build (Settings →

@@ -11,9 +11,9 @@ async function api(path, opts = {}) {
   if (!r.ok) throw Object.assign(new Error(d.error || `Something went wrong (${r.status})`), { status: r.status });
   return d;
 }
-function go(path) { history.pushState(null, '', path); route(); }
+function go(path) { if (path.startsWith('/app')) { location.href = path; return; } history.pushState(null, '', path); route(); } // (v36) the browser version is its own page
 document.addEventListener('click', (e) => {
-  const a = e.target.closest('a[href^="/"]');
+  const a = e.target.closest('a[href^="/"]:not([href^="/app"])');
   if (!a || e.ctrlKey || e.metaKey || e.shiftKey || a.target) return;
   e.preventDefault(); go(a.getAttribute('href'));
 });
@@ -24,7 +24,7 @@ const safeNext = () => { const n = next(); return n.startsWith('/') && !n.starts
 function nav() {
   const gh = CFG.repo ? `<a class="nav-gh" href="https://github.com/${esc(CFG.repo)}/releases/latest" rel="noopener">Download</a><a class="nav-gh" href="https://github.com/${esc(CFG.repo)}" rel="noopener" aria-label="Meowzter on GitHub">${ghIcon}</a>` : '';
   $('#nav').innerHTML = gh + (ME
-    ? `<a href="/open">Open Meowzter</a><a href="/account">${esc(ME.user.username)}</a>`
+    ? `<a class="solid" href="/app/">Listen</a><a href="/account">${esc(ME.user.username)}</a>`
     : `<a href="/login">Sign in</a><a class="solid" href="/signup">Create account</a>`);
 }
 function status(el, msg, kind = '') { el.textContent = msg || ''; el.className = 'status' + (kind ? ' ' + kind : ''); }
@@ -49,55 +49,39 @@ const BUILDS = { win: ['Windows', 'meowzter-setup-windows-x64.exe', 'Windows 10 
 const dlUrl = (k) => (CFG.repo ? `https://github.com/${CFG.repo}/releases/latest/download/${BUILDS[k][1]}` : CFG.download || '');
 const ghUrl = (path = '') => (CFG.repo ? `https://github.com/${CFG.repo}${path}` : '');
 const ghIcon = '<svg viewBox="0 0 16 16" width="18" height="18" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>';
-const FEATS = [
-  ['M4 5h16v14H4zM4 9h16', 'Your library, beautifully', 'Albums as covers, a crate to flip through, colours that follow the record you open. Everything stays on your computer.'],
-  ['M8 17V6l11-2v11M8 17a3 3 0 1 1-3-3 3 3 0 0 1 3 3zm11-2a3 3 0 1 1-3-3 3 3 0 0 1 3 3z', 'Lyrics that keep time', 'Synced lyrics, word by word, full screen over the album’s own colours. Save them into your files with one click.'],
-  ['M17 20v-2a4 4 0 0 0-4-4H7a4 4 0 0 0-4 4v2M10 10a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM21 20v-2a4 4 0 0 0-3-3.87M16 2.13a4 4 0 0 1 0 7.75', 'Friends by username', 'Add friends with a name, see what they’re playing, and play songs from each other’s libraries.'],
-  ['M3 20 8 4l6 12 4-6 3 10', 'Listening parties', 'Share one link and everyone hears the same song at the same moment, wherever they are.'],
-  ['M12 3v12m-5-5 5 5 5-5M5 21h14', 'Fills the gaps', 'Missing songs on an album, covers that never were, tags that are wrong: Meowzter finds them and fixes them.'],
-  ['M20 7h-9M14 17H5M17 20a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM7 10a3 3 0 1 0 0-6 3 3 0 0 0 0 6z', 'Made to be yours', 'Tabs, smart lists, an equalizer, a phone remote, scrobbling, light and dark. Free and open source.'],
-];
 V['/'] = async () => {
   const has = !!(CFG.repo || CFG.download);
   const others = Object.keys(BUILDS).filter((k) => k !== OS && !(OS !== 'win' && k === 'winzip'));
-  const dlBtns = (cls = '') => has ? `<a class="btn solid big ${cls}" href="${esc(dlUrl(OS))}" rel="noopener">${dlIcon}<span>Download for ${BUILDS[OS][0]}</span></a>${CFG.repo ? `<a class="btn ghost big" href="${esc(ghUrl('/releases/latest'))}" rel="noopener">${ghIcon}<span>Download from GitHub</span></a>` : ''}` : '';
   document.body.classList.add('is-home');
+  const discs = [['#ff8a6b', '#ffd27a'], ['#9b7bff', '#7ae0ff'], ['#ff6fae', '#ffc58a'], ['#6fe3b4', '#7aa8ff'], ['#ffb36b', '#c79bff']];
   view.innerHTML = `
-  <section class="h-hero">
-    <div class="h-glow" aria-hidden="true"><i></i><i></i><i></i></div>
-    <div class="h-copy">
-      <p class="h-kick">Free and open source · Windows · macOS · Linux</p>
-      <h1>Your music.<br>Your friends.<br><span>The same moment.</span></h1>
-      <p class="h-sub">Meowzter plays the music on your computer beautifully, fills in what’s missing, and lets you listen along with friends.</p>
-      <div class="actions h-dl">${dlBtns()}</div>
-      ${has ? `<p class="dl-meta" id="dlMeta">${BUILDS[OS][2]}</p>
-      ${CFG.repo ? `<p class="dl-other">Also for ${others.map((k) => `<a href="${esc(dlUrl(k))}" rel="noopener">${BUILDS[k][0]}</a>`).join(' · ')} · <a href="${esc(ghUrl('/releases'))}" rel="noopener">All versions</a></p>` : ''}` : '<p class="dl-meta">Downloads aren’t set up on this Hub yet.</p>'}
-    </div>
-    <figure class="h-shot"><div class="h-win"><span></span><span></span><span></span></div><img src="/img/grid.webp" width="1440" height="900" alt="Meowzter showing a library of album covers"></figure>
+  <section class="m-hero">
+    <div class="m-discs" aria-hidden="true">${discs.map(([a, b], i) => `<i class="m-cd" style="--a:${a};--b:${b};--i:${i}"><b></b></i>`).join('')}</div>
+    <h1 class="m-word">Meowzter</h1>
+    <p class="m-line">Your music. Your friends. Same moment.</p>
+    <div class="m-dl">${has ? `<a class="m-btn" href="${esc(dlUrl(OS))}" rel="noopener">${dlIcon}<span>Download for ${BUILDS[OS][0]}</span></a>` : ''}${CFG.repo ? `<a class="m-btn ghost" href="${esc(ghUrl('/releases/latest'))}" rel="noopener">${ghIcon}<span>GitHub</span></a>` : ''}</div>
+    ${has ? `<p class="m-small" id="dlMeta">${BUILDS[OS][2]}</p>${CFG.repo ? `<p class="m-small">${others.map((k) => `<a href="${esc(dlUrl(k))}" rel="noopener">${BUILDS[k][0]}</a>`).join(' · ')}</p>` : ''}` : ''}
+    ${ME ? `<p class="m-small"><a href="/app/">Or listen right here, in your browser →</a></p>` : ''}
   </section>
-  <section class="h-feats">
-    ${FEATS.map(([d, t, x], i) => `<div class="h-feat" style="--i:${i}"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/></svg><b>${t}</b><span>${x}</span></div>`).join('')}
+  <section class="m-shot m-rise"><img src="/img/grid.webp" width="1440" height="900" alt="Meowzter"></section>
+  <section class="m-three">
+    ${[['album', 'Open a record.'], ['lyrics', 'Sing along.'], ['grid', 'Listen together.']].map(([img, t], i) => `<figure class="m-rise" style="--d:${i * 90}ms"><img src="/img/${img}.webp" width="1440" height="900" alt="" loading="lazy"><figcaption>${t}</figcaption></figure>`).join('')}
   </section>
-  <section class="h-pair">
-    <figure><img src="/img/album.webp" width="1440" height="900" alt="An album open in Meowzter" loading="lazy"><figcaption><b>Open a record.</b> The whole screen takes on its colours.</figcaption></figure>
-    <figure><img src="/img/lyrics.webp" width="1440" height="900" alt="Synced lyrics in Meowzter" loading="lazy"><figcaption><b>Sing along.</b> Lyrics fill in word by word, right on time.</figcaption></figure>
-  </section>
-  <section class="h-steps">
-    <div><b>1</b><span>${OS === 'win' ? 'Run the setup program. No admin rights needed unless you install for everyone.' : 'Download it, unzip it, and open the app inside.'}</span></div>
-    <div><b>2</b><span>Point it at your music folder. Nothing is uploaded anywhere.</span></div>
-    <div><b>3</b><span>${ME ? 'Sign in from the Meowzter menu → Friends → Account.' : '<a href="/signup">Create an account</a> and find your friends by username.'}</span></div>
-  </section>
-  <section class="h-end">
+  <section class="m-end m-rise">
     <h2>Give your music a nicer home.</h2>
-    <div class="actions">${dlBtns()}</div>
-    <p class="dl-other"><a href="/open">Already have it? Open Meowzter</a>${CFG.repo ? ` · <a href="${esc(ghUrl())}" rel="noopener">Source code</a> · <a href="${esc(ghUrl('/issues'))}" rel="noopener">Report a problem</a>` : ''}</p>
+    <div class="m-dl">${has ? `<a class="m-btn" href="${esc(dlUrl(OS))}" rel="noopener">${dlIcon}<span>Download</span></a>` : ''}${ME ? `<a class="m-btn ghost" href="/app/">Listen in the browser</a>` : `<a class="m-btn ghost" href="/signup">Create account</a>`}</div>
+    <p class="m-small">${CFG.repo ? `<a href="${esc(ghUrl())}" rel="noopener">Source</a> · <a href="${esc(ghUrl('/issues'))}" rel="noopener">Report a problem</a> · ` : ''}<a href="/open">Open the app</a></p>
   </section>`;
-  // the newest version, how big it is, and when it came out
+  // things rise into view as you reach them; the discs follow the pointer a little
+  const io = new IntersectionObserver((es) => es.forEach((e) => { if (e.isIntersecting) { e.target.classList.add('in'); io.unobserve(e.target); } }), { threshold: 0.15 });
+  view.querySelectorAll('.m-rise').forEach((el) => io.observe(el));
+  const hero = view.querySelector('.m-hero');
+  hero.addEventListener('pointermove', (e) => { const r = hero.getBoundingClientRect(); hero.style.setProperty('--mx', ((e.clientX - r.left) / r.width - 0.5).toFixed(3)); hero.style.setProperty('--my', ((e.clientY - r.top) / r.height - 0.5).toFixed(3)); });
   if (CFG.repo) {
     try {
       const r = await (await fetch(`https://api.github.com/repos/${CFG.repo}/releases/latest`)).json();
       const a = (r.assets || []).find((x) => x.name === BUILDS[OS][1]);
-      const m = $('#dlMeta'); if (m && r.tag_name) m.textContent = `${r.tag_name} · ${BUILDS[OS][2]}${a ? ` · ${(a.size / 1048576).toFixed(0)} MB` : ''} · ${new Date(r.published_at).toLocaleDateString()}`;
+      const m = $('#dlMeta'); if (m && r.tag_name) m.textContent = `${r.tag_name} · ${BUILDS[OS][2]}${a ? ` · ${(a.size / 1048576).toFixed(0)} MB` : ''}`;
     } catch { /* the plain line stays */ }
   }
 };

@@ -12,6 +12,12 @@ use std::sync::Arc;
 const PAGE: &str = include_str!("../web/index.html");
 const CSS: &str = include_str!("../web/site.css");
 const JS: &str = include_str!("../web/site.js");
+const SP_BACK: &str = r#"<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Spotify — Meowzter</title>
+<style>html{background:#0d0c0e;color:#f4f3f6;font:15px system-ui,sans-serif}body{max-width:460px;margin:20vh auto;padding:0 20px}p{color:#b5b3bc}</style>
+<h1 style="font-weight:600;font-size:22px">Back to Meowzter…</h1><p id="m">Handing your Spotify sign-in to the Meowzter on this computer.</p>
+<script>const q=new URLSearchParams(location.search),port=(q.get('state')||'').split('.').pop();
+if(!/^[0-9]{2,5}$/.test(port))document.getElementById('m').textContent='This sign-in didn’t start in Meowzter. Start it from Settings → Spotify.';
+else location.replace('http://127.0.0.1:'+port+'/api/spotify/callback?'+q.toString());</script>"#;
 const FONT: &[u8] = include_bytes!("../../web/fonts/inter-latin.woff2");
 // (v35) pictures of the app for the home page (the same ones the README shows)
 const SHOT_GRID: &[u8] = include_bytes!("../../docs/screenshots/grid.webp");
@@ -41,5 +47,7 @@ pub fn routes() -> Router<Arc<super::Hub>> {
         .route("/img/grid.webp", get(|| async { webp(SHOT_GRID) }))
         .route("/img/album.webp", get(|| async { webp(SHOT_ALBUM) }))
         .route("/img/lyrics.webp", get(|| async { webp(SHOT_LYRICS) }))
+        // (v36) back from Spotify's "Agree": on to the Meowzter on this computer (its port is in `state`)
+        .route("/sp/callback", get(|| async { ([(header::CONTENT_TYPE, "text/html; charset=utf-8"), (header::CACHE_CONTROL, "no-store")], SP_BACK) }))
         .route("/inter.woff2", get(|| async { ([(header::CONTENT_TYPE, "font/woff2"), (header::CACHE_CONTROL, "max-age=31536000")], FONT) }))
 }

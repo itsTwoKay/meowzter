@@ -743,38 +743,106 @@ if ('mediaSession' in navigator) {
   try { ms.setActionHandler('seekto', (d) => P.seek(d.seekTime)); } catch { /* unsupported */ }
 }
 
-// ---------------------------------------------------------------- EQ popover
-/* Flat sliders of our own (the system's range inputs don't match anything else): drag anywhere on a
-   band, scroll over it, use the arrow keys, double-click for 0. The bar grows from the middle line. */
+// ---------------------------------------------------------------- EQ
+/* (v36) One equalizer, in two places: the small panel that opens from the spectrum in the player bar,
+   and Settings → Equalizer. Flat sliders of our own (drag anywhere on a band, scroll over it, arrow
+   keys, double-click for 0) over a drawn curve of the sound. Named profiles: the built-in ones, and
+   your own — save what you've set, rename, update or delete them. */
 const eqPop = $('#eqPop');
 const eqTxt = (v) => (v > 0 ? '+' : '') + v;
+const EqProfiles = {
+  mine() { return LS.get('eqProfiles', []) || []; },
+  put(list) { LS.set('eqProfiles', list); },
+  all() { return [...Object.entries(EQ_PRESETS).map(([name, gains]) => ({ name, gains, pre: 0, builtin: true })), ...this.mine()]; },
+  get(name) { return this.all().find((p) => p.name === name); },
+  apply(p) { P.eq.gains = p.gains.slice(); P.eq.pre = p.pre || 0; P.eq.preset = p.name; if (!P.eq.on) P.eq.on = true; P.applyEq(); EqUI.refresh(); },
+  /** Is what's set now exactly a saved profile? */
+  same(p) { return !!p && p.gains.every((g, i) => g === P.eq.gains[i]) && (p.pre || 0) === P.eq.pre; },
+  freeName(base) { const names = new Set(this.all().map((p) => p.name)); let n = base, k = 2; while (names.has(n)) n = `${base} ${k++}`; return n; },
+  async saveAs() {
+    const name = (await Ask.prompt('Save equalizer profile', this.freeName('My sound'), { ok: 'Save' }))?.trim(); if (!name) return;
+    const list = this.mine().filter((p) => p.name !== name);
+    if (EQ_PRESETS[name]) return toast.err('That name belongs to a built-in profile');
+    list.push({ name, gains: P.eq.gains.slice(), pre: P.eq.pre }); this.put(list);
+    P.eq.preset = name; P.applyEq(); EqUI.refresh();
+  },
+  async rename(name) {
+    const to = (await Ask.prompt('Rename profile', name, { ok: 'Rename' }))?.trim(); if (!to || to === name) return;
+    if (this.all().some((p) => p.name === to)) return toast.err('There is already a profile with that name');
+    this.put(this.mine().map((p) => (p.name === name ? { ...p, name: to } : p)));
+    if (P.eq.preset === name) { P.eq.preset = to; P.applyEq(); }
+    EqUI.refresh();
+  },
+  update(name) { this.put(this.mine().map((p) => (p.name === name ? { ...p, gains: P.eq.gains.slice(), pre: P.eq.pre } : p))); P.eq.preset = name; P.applyEq(); EqUI.refresh(); },
+  remove(name) { this.put(this.mine().filter((p) => p.name !== name)); if (P.eq.preset === name) { P.eq.preset = 'Custom'; P.applyEq(); } EqUI.refresh(); },
+  menu(name, x, y) {
+    Menu.show(x, y, [
+      { label: 'Use', act: () => this.apply(this.get(name)) },
+      { label: 'Rename…', act: () => this.rename(name) },
+      { label: 'Save what’s set now into it', act: () => this.update(name) },
+      '-', { label: 'Delete', act: () => this.remove(name) },
+    ], { minWidth: 200 });
+  },
+};
 function eqSlider(b, v, label, name) {
   return `<div class="eqb"><output>${eqTxt(v)}</output><div class="eqs" role="slider" tabindex="0" data-b="${b}" aria-label="${label}" aria-valuemin="-12" aria-valuemax="12" aria-valuenow="${v}" style="--v:${((v + 12) / 24).toFixed(4)}"><i class="eqs-mid"></i><i class="eqs-fill"></i><i class="eqs-thumb"></i></div><span>${name}</span></div>`;
 }
-function renderEq() {
-  const eq = P.eq;
-  eqPop.innerHTML = `<div class="eq-head"><h3>Equalizer</h3>
-    <label class="switch"><input type="checkbox" id="eqOn" ${eq.on ? 'checked' : ''}> On</label>
-    <label class="pick"><select id="eqPreset">${Object.keys(EQ_PRESETS).map((p) => `<option ${p === eq.preset ? 'selected' : ''}>${p}</option>`).join('')}${EQ_PRESETS[eq.preset] ? '' : '<option selected>Custom</option>'}</select></label>
-    <button class="icon-btn" id="eqClose" aria-label="Close equalizer">${icon('x')}</button></div>
-    <div class="eq-bands">${eqSlider('pre', eq.pre, 'Preamp', 'Pre')}<i class="eq-sep"></i>${FREQS.map((f, i) => eqSlider(i, eq.gains[i], `${f} Hz`, f >= 1000 ? f / 1000 + 'k' : f)).join('')}</div>`;
-  eqPop.classList.toggle('off', !eq.on);
-}
+const EqUI = {
+  /** The smooth line through the bands, drawn behind the sliders. */
+  curve(gains) {
+    const n = gains.length, pts = gains.map((g, i) => [((i + 0.5) / n) * 1000, 100 - (g / 12) * 100]);
+    let d = `M0 ${pts[0][1].toFixed(1)} L${pts[0][0]} ${pts[0][1].toFixed(1)}`;
+    for (let i = 1; i < n; i++) { const [x0, y0] = pts[i - 1], [x1, y1] = pts[i], cx = (x0 + x1) / 2; d += ` C${cx} ${y0.toFixed(1)} ${cx} ${y1.toFixed(1)} ${x1} ${y1.toFixed(1)}`; }
+    d += ` L1000 ${pts[n - 1][1].toFixed(1)}`;
+    return `<path class="eq-area" d="${d} L1000 100 L0 100 Z"/><path class="eq-line" d="${d}"/>`;
+  },
+  html(full) {
+    const eq = P.eq, cur = EqProfiles.get(eq.preset), dirty = !EqProfiles.same(cur);
+    const label = dirty ? 'Custom' : eq.preset;
+    const mine = EqProfiles.mine();
+    return `<div class="eq-ui${full ? ' full' : ''}${eq.on ? '' : ' off'}">
+      <div class="eq-top">
+        <label class="switch"><input type="checkbox" data-eq="on" ${eq.on ? 'checked' : ''}><span>Equalizer</span></label>
+        <button class="eq-pick" data-eq="pick" aria-haspopup="menu">${esc(label)}${icon('down')}</button>
+        ${dirty ? `<button class="bubble small" data-eq="save">Save as profile…</button>` : ''}
+        <span class="eq-gap"></span>
+        <button class="linkish" data-eq="reset">Reset</button>
+        ${full ? '' : `<button class="icon-btn" data-eq="close" aria-label="Close equalizer">${icon('x')}</button>`}
+      </div>
+      <div class="eq-stage"><svg class="eq-curve" viewBox="0 0 1000 200" preserveAspectRatio="none" aria-hidden="true">${this.curve(eq.gains)}</svg>
+        <div class="eq-bands">${eqSlider('pre', eq.pre, 'Preamp', 'Pre')}<i class="eq-sep"></i>${FREQS.map((f, i) => eqSlider(i, eq.gains[i], `${f} Hz`, f >= 1000 ? f / 1000 + 'k' : f)).join('')}</div></div>
+      ${full ? `<div class="eq-profs"><h4>Profiles</h4><div class="eq-chips">${EqProfiles.all().map((p) => `<button class="eq-chip${p.name === eq.preset && !dirty ? ' on' : ''}${p.builtin ? '' : ' mine'}" data-eq-use="${esc(p.name)}"><svg viewBox="0 0 100 40" preserveAspectRatio="none" aria-hidden="true"><polyline points="${p.gains.map((g, i) => `${(i / 9) * 100},${20 - g * 1.5}`).join(' ')}"/></svg><span>${esc(p.name)}</span>${p.builtin ? '' : `<i data-eq-more="${esc(p.name)}" aria-label="More">⋯</i>`}</button>`).join('')}<button class="eq-chip add" data-eq="save">${icon('plus')}<span>New profile</span></button></div>
+        ${mine.length ? '<p class="muted set-note">Right-click one of yours (or its ⋯) to rename, update or delete it.</p>' : ''}</div>` : ''}
+    </div>`;
+  },
+  mount(host, full) { host.innerHTML = this.html(full); host._eqFull = !!full; this.hosts.add(host); },
+  hosts: new Set(),
+  refresh() { for (const h of [...this.hosts]) { if (!h.isConnected || (h === eqPop && eqPop.hidden)) { if (!h.isConnected) this.hosts.delete(h); continue; } h.innerHTML = this.html(h._eqFull); } },
+  /** Only the line and the label, while a slider moves (the sliders themselves aren't redrawn). */
+  live() {
+    for (const h of this.hosts) {
+      const svg = h.querySelector('.eq-curve'); if (svg) svg.innerHTML = this.curve(P.eq.gains);
+      const pick = h.querySelector('.eq-pick'); if (pick && pick.firstChild) pick.firstChild.textContent = EqProfiles.same(EqProfiles.get(P.eq.preset)) ? P.eq.preset : 'Custom';
+      if (!h.querySelector('[data-eq="save"]:not(.add)') && !EqProfiles.same(EqProfiles.get(P.eq.preset))) h.querySelector('.eq-gap')?.insertAdjacentHTML('beforebegin', '<button class="bubble small" data-eq="save">Save as profile…</button>');
+      h.querySelectorAll('.eq-chip.on').forEach((c) => { if (!EqProfiles.same(EqProfiles.get(c.dataset.eqUse))) c.classList.remove('on'); });
+    }
+  },
+};
+function renderEq() { EqUI.mount(eqPop, false); }
 function eqSet(el, v) {
   v = clamp(Math.round(v * 2) / 2, -12, 12);
   const b = el.dataset.b;
-  if (b === 'pre') { if (P.eq.pre === v) return; P.eq.pre = v; }
-  else {
-    if (P.eq.gains[+b] === v) return;
-    P.eq.gains[+b] = v; P.eq.preset = 'Custom';
-    const sel = $('#eqPreset'); if (![...sel.options].some((o) => o.text === 'Custom')) sel.append(new Option('Custom')); sel.value = 'Custom';
-  }
+  if (b === 'pre') { if (P.eq.pre === v) return; P.eq.pre = v; } else { if (P.eq.gains[+b] === v) return; P.eq.gains[+b] = v; }
   el.style.setProperty('--v', ((v + 12) / 24).toFixed(4)); el.setAttribute('aria-valuenow', v);
   el.previousElementSibling.textContent = eqTxt(v);
-  P.applyEq();
+  // the same slider in the other place follows
+  for (const h of EqUI.hosts) { const o = h.querySelector(`.eqs[data-b="${b}"]`); if (o && o !== el) { o.style.setProperty('--v', ((v + 12) / 24).toFixed(4)); o.previousElementSibling.textContent = eqTxt(v); } }
+  P.applyEq(); EqUI.live();
 }
 const eqVal = (el) => (el.dataset.b === 'pre' ? P.eq.pre : P.eq.gains[+el.dataset.b]);
-eqPop.addEventListener('pointerdown', (e) => {
+const inEq = (e) => e.target.closest?.('.eq-ui');
+addEventListener('pointerdown', (e) => {
+  if (!inEq(e)) return;
   const el = e.target.closest('.eqs'); if (!el) return;
   e.preventDefault(); el.focus(); el.setPointerCapture(e.pointerId); el.classList.add('held');
   const r = el.getBoundingClientRect();
@@ -784,18 +852,41 @@ eqPop.addEventListener('pointerdown', (e) => {
   const up = () => { el.classList.remove('held'); el.removeEventListener('pointermove', move); el.removeEventListener('pointerup', up); el.removeEventListener('pointercancel', up); };
   el.addEventListener('pointermove', move); el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up);
 });
-eqPop.addEventListener('dblclick', (e) => { const el = e.target.closest('.eqs'); if (el) eqSet(el, 0); });
-eqPop.addEventListener('wheel', (e) => { const el = e.target.closest('.eqs'); if (!el) return; e.preventDefault(); eqSet(el, eqVal(el) - Math.sign(e.deltaY) * 0.5); }, { passive: false });
-eqPop.addEventListener('keydown', (e) => {
+addEventListener('dblclick', (e) => { if (!inEq(e)) return; const el = e.target.closest('.eqs'); if (el) eqSet(el, 0); });
+addEventListener('wheel', (e) => { if (!inEq(e)) return; const el = e.target.closest('.eqs'); if (!el) return; e.preventDefault(); eqSet(el, eqVal(el) - Math.sign(e.deltaY) * 0.5); }, { passive: false });
+addEventListener('keydown', (e) => {
+  if (!inEq(e)) return;
   const el = e.target.closest('.eqs'); if (!el) return;
   const d = { ArrowUp: 0.5, ArrowRight: 0.5, ArrowDown: -0.5, ArrowLeft: -0.5, PageUp: 3, PageDown: -3 }[e.key];
   if (d) { e.preventDefault(); eqSet(el, eqVal(el) + d); } else if (e.key === 'Home' || e.key === '0') { e.preventDefault(); eqSet(el, 0); }
 });
-eqPop.addEventListener('change', (e) => {
-  if (e.target.id === 'eqOn') { P.eq.on = e.target.checked; P.applyEq(); eqPop.classList.toggle('off', !P.eq.on); }
-  if (e.target.id === 'eqPreset' && EQ_PRESETS[e.target.value]) { P.eq.gains = EQ_PRESETS[e.target.value].slice(); P.eq.preset = e.target.value; P.applyEq(); renderEq(); }
+addEventListener('change', (e) => {
+  if (!inEq(e) || e.target.dataset.eq !== 'on') return;
+  P.eq.on = e.target.checked; P.applyEq(); EqUI.refresh();
 });
-eqPop.addEventListener('click', (e) => { if (e.target.closest('#eqClose')) toggleEq(false); });
+addEventListener('click', (e) => {
+  if (!inEq(e)) return;
+  const more = e.target.closest('[data-eq-more]'); if (more) { e.stopPropagation(); const r = more.getBoundingClientRect(); return EqProfiles.menu(more.dataset.eqMore, r.left, r.bottom + 4); }
+  const use = e.target.closest('[data-eq-use]'); if (use) return EqProfiles.apply(EqProfiles.get(use.dataset.eqUse));
+  const b = e.target.closest('[data-eq]'); if (!b) return;
+  const k = b.dataset.eq;
+  if (k === 'close') toggleEq(false);
+  else if (k === 'save') EqProfiles.saveAs();
+  else if (k === 'reset') EqProfiles.apply(EqProfiles.get('Flat'));
+  else if (k === 'pick') {
+    const r = b.getBoundingClientRect(), mine = EqProfiles.mine(), dirty = !EqProfiles.same(EqProfiles.get(P.eq.preset));
+    Menu.show(r.left, r.bottom + 4, [
+      ...Object.keys(EQ_PRESETS).map((n) => ({ label: n, checked: !dirty && P.eq.preset === n, act: () => EqProfiles.apply(EqProfiles.get(n)) })),
+      ...(mine.length ? ['-', ...mine.map((p) => ({ label: p.name, checked: !dirty && P.eq.preset === p.name, act: () => EqProfiles.apply(p) }))] : []),
+      '-', { label: 'Save what’s set now as a profile…', act: () => EqProfiles.saveAs() },
+      { label: 'All profiles in Settings…', act: () => { toggleEq(false); Settings.open('eq'); } },
+    ], { minWidth: 210 });
+  }
+});
+addEventListener('contextmenu', (e) => {
+  const c = e.target.closest?.('.eq-ui .eq-chip.mine'); if (!c) return;
+  e.preventDefault(); EqProfiles.menu(c.dataset.eqUse, e.clientX, e.clientY);
+});
 /** Placed next to its button, clear of the player bar wherever the bar is. */
 function placePop(pop, btn) {
   const b = btn.getBoundingClientRect(), w = pop.offsetWidth, hgt = pop.offsetHeight, dock = $('#dock').getBoundingClientRect(), m = 12;
@@ -808,6 +899,6 @@ function placePop(pop, btn) {
   }
   pop.style.left = x + 'px'; pop.style.top = Math.max(m, y) + 'px';
 }
-function toggleEq(on = eqPop.hidden, from) { eqPop.hidden = !on; $('#eqBtn').setAttribute('aria-pressed', on); $('#miniViz').setAttribute('aria-pressed', on); if (on) { renderEq(); placePop(eqPop, from || $('#eqBtn')); } }
-$('#eqBtn').onclick = () => toggleEq();
+function toggleEq(on = eqPop.hidden, from) { eqPop.hidden = !on; $('#eqBtn')?.setAttribute('aria-pressed', on); $('#miniViz').setAttribute('aria-pressed', on); if (on) { renderEq(); placePop(eqPop, from || ($('#eqBtn')?.offsetParent ? $('#eqBtn') : $('#miniViz'))); } }
+$('#eqBtn').onclick = (e) => toggleEq(undefined, e.currentTarget);
 

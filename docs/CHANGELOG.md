@@ -1,5 +1,18 @@
 # What's new in Meowzter
 
+**New in 0.36**
+- **Meowzter in the browser.** Sign in on the website and press *Listen*: it's the whole app, playing from your computer. The browser connects straight to your computer (the website only introduces them), and where a network won't allow that, through the website instead. A banner offers the app (✕ puts it away). On a phone it has a phone layout: albums two across, a slim player and a bar along the bottom.
+- **Devices, like Spotify.** Every computer, browser and phone on your account knows what the others are playing; one plays at a time. The devices button in the player bar moves the music to another place from the same moment, and while another place is playing, this player bar shows it and works it.
+- **The Hub keeps itself up to date** from the GitHub releases, and Meowzter's own Hub is where everyone signs in (no server address to type). The server settings only show on the computer that set the server up.
+- **One-click Spotify** once Meowzter's Spotify app is registered (the website brings you back to Meowzter).
+- Settings → **Equalizer**: a drawn curve, and profiles of your own to save, rename, update and delete. The spectrum in the player bar still opens it.
+- Settings → **Player bar**: turn any button on or off, drag them into order, and add others (another device, love, song radio, add to a playlist, go to the album, downloads, history). *Edit layout* is gone; the player bar's place and the queue's side are in Appearance.
+- **Interface size**: Ctrl + and Ctrl − (album size moved to Ctrl Shift + and −).
+- The sidebar and queue open smoothly, and dragging their edges is smooth, with any size of library. Rows 1 and 2 really show 1 and 2 rows.
+- Now Playing is the queue: drag songs up and down it. Find artwork keeps every cover it finds. Album downloads show a round ring with the percentage; pages load with a round spinner; tabs only fade.
+- No browser menus on right-click (text boxes get Cut, Copy and Paste). Friends lists don't show you or #numbers.
+- A new website.
+
 **New in 0.35**
 - The Meowzter name at the top left is the app's menu (File, Edit, View, Controls, Tools, Friends, Help, with their shortcuts). Settings are in it (or Ctrl+,); the gear button is gone.
 - The lyrics background holds still: no more half-drawn pieces popping around on some graphics cards.

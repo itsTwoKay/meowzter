@@ -119,7 +119,7 @@ const Social = {
       ${(() => { const rs = (Buddies.st?.reactions || []).filter((r) => Date.now() / 1000 - r.at < 86400 * 2).slice(0, 4); return rs.length ? `<div class="so-reacts">${rs.map((r) => `<div class="so-react">${icon(r.kind)}<span><b>${esc(r.name)}</b> on ${esc(r.title)}</span><time>${Hist.ago(r.at * 1000)}</time></div>`).join('')}</div>` : ''; })()}
       ${(Buddies.st?.requests || []).length ? `<div class="so-reqs"><h4>Friend requests</h4>${Buddies.st.requests.map((r) => `<div class="so-req">${this.avatar('', r.name, '')}<span class="so-t"><b>${userTag(r.name, r.tag)}</b><small>${r.via === 'slsk' ? `Soulseek: ${esc(r.user || '')}` : 'Wants to be friends'}</small></span><button class="bubble small pink" data-req-ok="${esc(r.id)}">Accept</button><button class="icon-btn" data-req-no="${esc(r.id)}" aria-label="Decline">${icon('x')}</button></div>`).join('')}</div>` : ''}
       <div class="so-party">${me.party ? `<button class="bubble" data-so="partyend">End party</button><button class="icon-btn so-link on" data-so="partycopy" aria-label="Copy party link">${icon('link')}</button>` : `<button class="bubble pink" data-so="party">Start a listening party</button>`}<form class="so-join" data-so-form="join"><input class="field" placeholder="Paste a party link to join" aria-label="Party link"></form></div>
-      <div class="so-list">${this.meRow()}${people.length ? people.map((x, i) => `<button class="so-row" data-so-i="${i}">${this.avatar(x.kind === 'friend' ? Buddies.pic(x.id, 'avatar', Buddies.profiles.get(x.id)) : '', x.name, x.kind === 'friend' ? x.status : '')}<span class="so-t"><b>${userTag(x.name, x.tag)}</b><small>${x.kind === 'slsk' ? 'Soulseek' : x.status === 'offline' ? 'Offline' : x.now?.title ? `${x.now.playing ? '♪ ' : ''}${esc(x.now.title)} — ${esc(x.now.artist)}` : STATUS[x.status] || ''}</small></span>${x.unread ? `<b class="so-n">${x.unread}</b>` : ''}</button>`).join('') : ''}</div>`;
+      <div class="so-list">${people.length ? people.map((x, i) => `<button class="so-row" data-so-i="${i}">${this.avatar(x.kind === 'friend' ? Buddies.pic(x.id, 'avatar', Buddies.profiles.get(x.id)) : '', x.name, x.kind === 'friend' ? x.status : '')}<span class="so-t"><b>${userTag(x.name, x.tag)}</b><small>${x.kind === 'slsk' ? 'Soulseek' : x.status === 'offline' ? 'Offline' : x.now?.title ? `${x.now.playing ? '♪ ' : ''}${esc(x.now.title)} — ${esc(x.now.artist)}` : STATUS[x.status] || ''}</small></span>${x.unread ? `<b class="so-n">${x.unread}</b>` : ''}</button>`).join('') : ''}</div>`;
     p.classList.remove('chatting'); // (v33) as tall as the list it holds
     this.peopleNow = people;
     const jf = $('[data-so-form="join"]', p); jf.onsubmit = (e) => { e.preventDefault(); const v = $('input', jf).value.trim(); if (v) this.join(v); };
@@ -439,3 +439,190 @@ const LiveQ = {
   },
 };
 
+
+/* =====================================================================
+   (v36) DEVICES — one account, many places, like Spotify: every copy of Meowzter and every browser
+   (or phone) signed in to the same account knows what the others are playing. One place plays at a
+   time — start something here and the one that was playing stops. The devices button in the player
+   bar lists them: pick one and the music moves there (the same songs, from the same moment); while
+   another place is playing, this player bar shows it and its buttons work it.
+   ===================================================================== */
+const Devices = {
+  me: '', lib: '', states: new Map(), remote: null, on: false, t: 0, sentAt: 0, lastSig: '',
+  /** What this place is called on the others. */
+  label() {
+    if (!WEB) return 'This computer';
+    const ua = navigator.userAgent, b = /Edg\//.test(ua) ? 'Edge' : /Chrome\//.test(ua) ? 'Chrome' : /Firefox\//.test(ua) ? 'Firefox' : /Safari\//.test(ua) ? 'Safari' : 'Browser';
+    return document.documentElement.classList.contains('phone') ? `Phone · ${b}` : `${b} · browser`;
+  },
+  async start() {
+    if (this.on) return;
+    if (WEB) {
+      this.me = localStorage.getItem('mz.webId') || ('w-' + crypto.getRandomValues(new Uint32Array(3)).reduce((s, x) => s + x.toString(36), '').slice(0, 16).padEnd(10, '0'));
+      localStorage.setItem('mz.webId', this.me);
+      this.lib = WebLink.dev?.id || '';
+    } else {
+      const st = HubUI.st || await HubUI.load();
+      if (!st?.signed_in) return;
+    }
+    this.on = true; this.init();
+    await this.refresh();
+    this.poll();
+    for (const el of P.els) for (const ev of ['play', 'pause', 'seeked', 'loadedmetadata', 'volumechange']) el.addEventListener(ev, () => this.soon());
+    setInterval(() => { if (!P.audio.paused) this.send(true); }, 15000);
+    addEventListener('pagehide', () => this.bye());
+    this.send(true);
+  },
+  // ---- talking to the website (the browser version) or through this computer's Meowzter (the app)
+  async post(path, body) {
+    if (WEB) { const r = await fetch('/api/acct/' + path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ me: this.me, ...body }) }); return r.json().catch(() => ({})); }
+    return api('/api/hub/acct/' + path, { body });
+  },
+  async get(path) { return WEB ? (await fetch('/api/acct/' + path)).json() : api('/api/hub/acct/' + path); },
+  init() { setInterval(() => { if (this.on && this.remote) this.pickRemote(); }, 10000); },
+  async refresh() {
+    const v = await this.get('states').catch(() => null);
+    if (v?.states) { this.states = new Map(Object.entries(v.states).filter(([k]) => k !== this.me)); this.pickRemote(); }
+  },
+  async poll() {
+    for (;;) {
+      try {
+        const v = WEB ? await (await fetch(`/api/acct/poll?me=${encodeURIComponent(this.me)}`)).json() : await api('/api/hub/acct/poll');
+        if (!WEB && v.me && !this.me) { this.me = v.me; this.lib = v.me; }
+        for (const m of v.msgs || []) this.got(m);
+      } catch { await new Promise((r) => setTimeout(r, 5000)); }
+    }
+  },
+  got(m) {
+    if (m.ev === 'state') {
+      if (m.state) this.states.set(m.from, m.state); else this.states.delete(m.from);
+      // one place plays at a time: someone else started, so this one stops
+      if (m.state?.playing && !P.audio.paused && (m.state.at || 0) >= (this.startedAt || 0) / 1000) { this.quiet = true; P.pause(); }
+      this.pickRemote();
+    } else if (m.ev === 'cmd') this.run(m.cmd || {}, m.from);
+  },
+  // ---- what this place is playing, for the others (only when something changed, or every 15 s)
+  soon() { clearTimeout(this.t); this.t = setTimeout(() => this.send(), 250); },
+  state() {
+    const t = P.current(), a = P.audio;
+    if (!a.paused) this.startedAt ||= Date.now(); else this.startedAt = 0;
+    return {
+      playing: !a.paused && !!t, pos: +(a.currentTime || 0).toFixed(1), dur: +(a.duration || t?.duration || 0).toFixed(1), vol: Vol.pos,
+      track: t ? { id: t.id, title: t.title, artist: t.artist, album: t.album } : null,
+      queue: P.queue.slice(Math.max(0, P.idx - 50), P.idx + 300), idx: Math.min(P.idx, 50), lib: this.lib,
+    };
+  },
+  async send(force) {
+    if (!this.on || this.quiet) { this.quiet = false; if (!this.on) return; }
+    const st = this.state(), sig = JSON.stringify([st.playing, st.track?.id, Math.round(st.pos / 5), st.queue.length, st.vol]);
+    if (!force && sig === this.lastSig) return;
+    this.lastSig = sig;
+    if (st.playing) { this.remote = null; this.paint(); }
+    await this.post('state', { name: this.label(), kind: WEB ? (document.documentElement.classList.contains('phone') ? 'phone' : 'web') : 'app', state: st }).catch(() => {});
+  },
+  bye() { if (!this.on) return; const body = JSON.stringify({ me: this.me, gone: true, state: {} }); if (WEB) navigator.sendBeacon?.('/api/acct/state', new Blob([body], { type: 'application/json' })); },
+  // ---- another place is playing: this player bar shows it, and its buttons work it
+  pickRemote() {
+    let best = null;
+    // a place still saying it plays but not heard from for 40 s (a tab closed mid-song) doesn't count
+    const fresh = (s) => s.playing && Date.now() / 1000 - (s.at || 0) < 40;
+    for (const [id, s] of this.states) if (fresh(s) && (!best || (s.at || 0) > (best.s.at || 0))) best = { id, s };
+    this.remote = best && P.audio.paused ? best : null;
+    this.paint();
+  },
+  paint() {
+    const r = this.remote, dock = $('#dock');
+    dock.classList.toggle('remote-on', !!r);
+    let bar = $('#remoteBar');
+    if (!r) { bar?.remove(); clearInterval(this.tick); this.tick = 0; $('#dock-devices')?.setAttribute('aria-pressed', 'false'); if (this._was) { this._was = false; renderNpBack(); } return; }
+    this._was = true;
+    if (!bar) { bar = h('div', { id: 'remoteBar', class: 'remote-bar' }); dock.append(bar); }
+    bar.innerHTML = `${icon('cast')}<span>Playing on <b>${esc(r.s.name || 'another device')}</b></span>`;
+    $('#dock-devices')?.setAttribute('aria-pressed', 'true');
+    const t = r.s.track;
+    $('#npTitle').innerHTML = `<span class="mq">${esc(t?.title || 'Nothing playing')}</span>`;
+    $('#npArtist').innerHTML = `<span class="mq">${esc(t ? `${t.artist} — ${t.album}` : '')}</span>`;
+    $('#playBtn').innerHTML = glyph('pause');
+    const t0 = Date.now(), p0 = r.s.pos + Math.max(0, (Date.now() / 1000 - (r.s.at || Date.now() / 1000))), d = r.s.dur || 0;
+    clearInterval(this.tick);
+    const step = () => { const c = Math.min(d, p0 + (Date.now() - t0) / 1000); setSeekUi(c, d); };
+    step(); this.tick = setInterval(step, 500);
+  },
+  async cmd(to, cmd) { await this.post('cmd', { to, cmd }).catch((e) => toast.err(`Couldn't reach it: ${e.message}`)); },
+  /** A command from another place. */
+  run(c, from) {
+    const cur = () => P.current();
+    if (c.t === 'toggle') return P.toggle();
+    if (c.t === 'play') return P.play();
+    if (c.t === 'pause') return P.pause();
+    if (c.t === 'next') return P.next(true);
+    if (c.t === 'prev') return P.prev();
+    if (c.t === 'seek') return P.seek(c.pos);
+    if (c.t === 'vol') return Vol.set(c.v);
+    if (c.t === 'hello') return this.send(true);
+    if (c.t === 'take') return this.take(c, from);
+    void cur;
+  },
+  /** Play here what was playing there, from the same moment. The same library: the same songs; another
+      computer's: the songs that are in this one too (by title and artist). */
+  take(c) {
+    let ids = c.queue || [], idx = c.idx || 0;
+    if (c.lib !== this.lib) {
+      const find = (meta) => meta && S.songs?.length !== undefined && Object.values(S.tracks).find((x) => !x.remote && sameRec?.(x, meta));
+      const mapped = (c.metas || []).map(find);
+      ids = mapped.map((x) => x?.id || null); const keep = ids.map((x, i) => [x, i]).filter(([x]) => x);
+      idx = Math.max(0, keep.findIndex(([, i]) => i >= idx)); ids = keep.map(([x]) => x);
+    }
+    ids = ids.filter((id) => S.tracks[id]);
+    if (!ids.length) return toast.err('None of those songs are in this library');
+    P.queue = ids; P.unshuffled = null; P.saveQ(); Q.sync();
+    P.load(Math.min(idx, ids.length - 1), true);
+    if (c.pos) P.audio.addEventListener('loadedmetadata', () => P.seek(c.pos), { once: true });
+  },
+  // ---- the devices button
+  async pick(btn) {
+    await this.refresh();
+    const r = (btn || $('#dock-devices') || $('#dock')).getBoundingClientRect();
+    const here = !this.remote, others = [...this.states.entries()];
+    Menu.show(r.left, r.top - 8, [
+      { label: 'Play on' },
+      { label: `${this.label()} (here)`, checked: here, act: () => this.here() },
+      ...others.map(([id, s]) => ({ label: `${s.name || 'Device'}${s.playing ? ` — ${s.track?.title || ''}` : ''}`, checked: this.remote?.id === id, act: () => this.moveTo(id) })),
+      ...(others.length ? [] : [{ label: WEB ? 'Open Meowzter on another device to see it here' : 'Sign in on your phone or another computer to see it here' }]),
+      ...(WEB && WebLink.devices.filter((d) => d.online).length > 1 ? ['-', { label: 'Music from', sub: WebLink.devices.filter((d) => d.online).map((d) => ({ label: d.name, checked: d.id === WebLink.dev?.id, act: () => WebLink.use(d.id) })) }] : []),
+    ], { minWidth: 240 });
+  },
+  /** Take the music back here from wherever it's playing. */
+  here() {
+    const r = this.remote; if (!r) return;
+    this.cmd(r.id, { t: 'pause' });
+    this.take({ queue: r.s.queue, idx: r.s.idx, pos: r.s.pos + Math.max(0, Date.now() / 1000 - (r.s.at || 0)), lib: r.s.lib, metas: r.s.track ? [r.s.track] : [] });
+    this.remote = null; this.paint();
+  },
+  /** Send what's playing here to another place. */
+  moveTo(id) {
+    const s = this.state(), metas = P.queue.slice(Math.max(0, P.idx - 50), P.idx + 300).map((x) => { const t = S.tracks[x]; return t && { title: t.title, artist: t.artist, album: t.album }; });
+    const src = this.remote && this.remote.id !== id ? this.remote : null;
+    if (src) { // from one other place to another: it hands over itself
+      this.cmd(src.id, { t: 'pause' });
+      return this.cmd(id, { t: 'take', queue: src.s.queue, idx: src.s.idx, pos: src.s.pos, lib: src.s.lib, metas: src.s.track ? [src.s.track] : [] });
+    }
+    this.cmd(id, { t: 'take', queue: s.queue, idx: s.idx, pos: s.pos, lib: this.lib, metas });
+    P.pause();
+  },
+};
+/** The player bar back to what's here, after another place stops playing. */
+function renderNpBack() { const t = P.current(); $('#npTitle').innerHTML = `<span class="mq">${esc(t ? t.title : 'Nothing playing')}</span>`; $('#npArtist').innerHTML = `<span class="mq">${esc(t ? `${t.artist} — ${t.album}` : '')}</span>`; $('#playBtn').innerHTML = glyph(P.audio.paused ? 'play' : 'pause'); setSeekUi(P.audio.currentTime || 0, P.audio.duration || 0); }
+// while another place plays, the player bar's buttons work that one
+$('#dock').addEventListener('click', (e) => {
+  const r = Devices.remote; if (!r) return;
+  const b = e.target.closest('#playBtn, #nextBtn, #prevBtn'); if (!b) return;
+  e.preventDefault(); e.stopImmediatePropagation();
+  Devices.cmd(r.id, { t: b.id === 'playBtn' ? 'pause' : b.id === 'nextBtn' ? 'next' : 'prev' });
+}, true);
+$('#seekBar').addEventListener('pointerdown', (e) => {
+  const r = Devices.remote; if (!r) return;
+  e.preventDefault(); e.stopImmediatePropagation();
+  const box = e.currentTarget.getBoundingClientRect(), pos = clamp((e.clientX - box.left) / box.width, 0, 1) * (r.s.dur || 0);
+  Devices.cmd(r.id, { t: 'seek', pos });
+}, true);

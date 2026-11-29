@@ -1,0 +1,8 @@
+[Unit]
+Description=Meowzter Hub: fetch a newer version if there is one
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/opt/meowzter-hub/autoupdate.sh

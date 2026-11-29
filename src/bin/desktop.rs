@@ -429,6 +429,16 @@ fn main() {
                     window.set_focus();
                 }
             }
+            // (v36) Ctrl + / Ctrl − / Ctrl 0: the whole interface bigger or smaller, in that window
+            Event::UserEvent(UserEvent::Ipc(from, msg)) if msg.starts_with("zoom:") => {
+                let Ok(f) = msg["zoom:".len()..].parse::<f64>() else { return };
+                let f = f.clamp(0.5, 2.5);
+                if from == main_id {
+                    let _ = webview.zoom(f);
+                } else if let Some(c) = children.get(&from) {
+                    let _ = c.webview.zoom(f);
+                }
+            }
             // a separate window asked for something: its own caption bar (move, size, minimise,
             // maximise, close) — it has no system frame
             Event::UserEvent(UserEvent::Ipc(from, msg)) if from != main_id => {

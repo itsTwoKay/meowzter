@@ -23,7 +23,7 @@ const Layout = {
     Menu.show(x, y, [
       { label: 'Player bar', sub: [['bottom', 'At the bottom'], ['top', 'At the top'], ['left', 'On the left'], ['right', 'On the right']].map(([k, l]) => ({ label: l, checked: this.p.dock === k, act: () => this.set('dock', k) })) },
       { label: 'Queue', sub: [['left', 'On the left'], ['right', 'On the right']].map(([k, l]) => ({ label: l, checked: this.p.queue === k, act: () => this.set('queue', k) })) },
-      '-', { label: 'Edit layout…', act: () => this.edit(true) }, { label: 'Reset layout', act: () => this.reset() },
+      '-', { label: 'Player bar buttons…', act: () => Settings.open('dock') }, { label: 'Reset layout', act: () => this.reset() },
     ], { minWidth: 210 });
   },
   /** Edit mode: drag the player bar to any edge, the queue to either side (or click a spot). */
@@ -90,9 +90,11 @@ const Cols = {
     const x0 = e.clientX, w0 = this[which], b = $('#body');
     b.classList.add('resizing');
     const sign = which === 'q' && Layout.p.queue === 'right' ? -1 : 1;
-    const move = (ev) => { this[which] = clamp(w0 + sign * (ev.clientX - x0), which === 'q' ? 240 : 150, which === 'q' ? 560 : 420); this.apply(); };
+    // (v36) one width change per frame, however fast the mouse reports
+    const move = (ev) => { this[which] = clamp(w0 + sign * (ev.clientX - x0), which === 'q' ? 240 : 150, which === 'q' ? 560 : 420); if (!this._raf) this._raf = requestAnimationFrame(() => { this._raf = 0; this.apply(); }); };
     const up = () => {
       removeEventListener('pointermove', move); removeEventListener('pointerup', up); b.classList.remove('resizing');
+      cancelAnimationFrame(this._raf); Grid.thaw?.();
       LS.set(which === 'q' ? 'qW' : 'sideW', this[which]);
       if (Stage.open) Stage._gl?.resize(); if (S.view === 'crate') { Crate?.resize(); placeCrateFade(); }
     };
@@ -108,6 +110,7 @@ $('#sideToggle').onclick = () => { S.side = !S.side; LS.set('side', S.side); $('
 
 (async function boot() {
   if (POP) return Pop.boot(POP);
+  if (WEB) await WebLink.ready; // (v36) the browser version: once the computer is reached
   Remote.host();
   Theme.apply();
   // the theme is known now: let colours animate from here on (not from the browser's white default)
@@ -118,7 +121,7 @@ $('#sideToggle').onclick = () => { S.side = !S.side; LS.set('side', S.side); $('
   try { await loadLibrary(); await imported; Stream.restore(); } catch (e) { $('#main').innerHTML = `<p class="err">Couldn't reach the Meowzter server: ${esc(e.message)}. Is it still running?</p>`; return; }
   P.queue = P.queue.filter((id) => S.tracks[id]); if (P.idx >= P.queue.length) P.idx = P.queue.length - 1;
   Tabs.init(); renderSide(); renderMain(); Q.sync(); Suggest.mount($('#search'), 'lib'); document.documentElement.classList.toggle('less-motion', !!LS.get('lessMotion', false));
-  if (!POP) { Buddies.start(); Social.start(); HubUI.load(); setTimeout(() => HubUI.fromLink(), 300); }
+  if (!POP) { Buddies.start(); Social.start(); HubUI.load().then(() => Devices.start()); setTimeout(() => HubUI.fromLink(), 300); }
   Jobs.init();
   Spot.load().then(() => { if (Spot.count || S.source.id === 'spotify') { renderSide(); if (!TagTab.on && !SlskTab.on) renderMain(); } });
   SlskDl.watch(true); if (!POP) PhoneRemote.tick();
@@ -162,7 +165,7 @@ $('#sideToggle').onclick = () => { S.side = !S.side; LS.set('side', S.side); $('
     };
     idle(step, { timeout: 4000 });
   }, 2500);
-  window.cdshelf = { ColorPick, sameRec, verOf, FrSave, HubUI, Blur, sampleColor, tinyBitmap, Replace, SlAuto, QuickGet, ArtFinder, knownColor, wantColor, slskFind, Missing, Tidy, compareTracks, Repair, toast, goArtist, Social, Share, bigImg, Buddies, ListSort, PlSide, SlskDl, SlskUser, Search, Slsk, Suggest, SlskTab, loadLibrary, renderSide, renderMain, Get, DlMark, DlNow, Spin, ArtistPage, Discover, Settings, Radio, LyFx, Stage, S, P, Q, Tabs, Hist, Repair, TorSetup, Lyr, Fsl, App, Tint, Theme, VGrid, AlbumSel, Grid, Layout, TlSel, Vol, TagEditor, TagPage, AutoTagger, Jobs, Gapless, ThumbRender, Spot, Slsk, SlskTab, SlskDl, SlskMenu, SlskUser, SlskBrowse, SlskChat, SlskLists, FolderPicker, Dlg, Settings, Imports, SlskBatch, SlskLink, SlAuto, QuickGet, LiveQ, Torr, Ytdl, VpnGuard, Discover, ArtistPage, Missing, Want, Ask, ArtNow, Place, MiniViz, Norm, LyFx, QuickGet, PlSide, Search, WebPl, Stream, Radio, Party, DnD, Have, WebDl, DockArt, TabFreeze, sameSong, SmartShuffle, Fill, Repair, DeleteLater, LyFree, Palette, Releases, YearView, Tidy, Identify, Taste, Downloads, PhoneRemote, PlayLog, Update, Scrobble, get Crate() { return Crate; } }; // handy from the dev console
+  window.cdshelf = { Devices, WebLink, HubSetup, EqProfiles, EqUI, DockBtns, NpOrder, UiScale, AppMenu, ColorPick, sameRec, verOf, FrSave, HubUI, Blur, sampleColor, tinyBitmap, Replace, SlAuto, QuickGet, ArtFinder, knownColor, wantColor, slskFind, Missing, Tidy, compareTracks, Repair, toast, goArtist, Social, Share, bigImg, Buddies, ListSort, PlSide, SlskDl, SlskUser, Search, Slsk, Suggest, SlskTab, loadLibrary, renderSide, renderMain, Get, DlMark, DlNow, Spin, ArtistPage, Discover, Settings, Radio, LyFx, Stage, S, P, Q, Tabs, Hist, Repair, TorSetup, Lyr, Fsl, App, Tint, Theme, VGrid, AlbumSel, Grid, Layout, TlSel, Vol, TagEditor, TagPage, AutoTagger, Jobs, Gapless, ThumbRender, Spot, Slsk, SlskTab, SlskDl, SlskMenu, SlskUser, SlskBrowse, SlskChat, SlskLists, FolderPicker, Dlg, Settings, Imports, SlskBatch, SlskLink, SlAuto, QuickGet, LiveQ, Torr, Ytdl, VpnGuard, Discover, ArtistPage, Missing, Want, Ask, ArtNow, Place, MiniViz, Norm, LyFx, QuickGet, PlSide, Search, WebPl, Stream, Radio, Party, DnD, Have, WebDl, DockArt, TabFreeze, sameSong, SmartShuffle, Fill, Repair, DeleteLater, LyFree, Palette, Releases, YearView, Tidy, Identify, Taste, Downloads, PhoneRemote, PlayLog, Update, Scrobble, get Crate() { return Crate; } }; // handy from the dev console
 })();
 
 /* A music link dropped anywhere (from a browser, a chat…): the Search tab opens on it — what it is,

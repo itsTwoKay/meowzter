@@ -49,6 +49,8 @@ mod buddies;
 mod hub;
 #[path = "hubsetup.rs"]
 mod hubsetup;
+#[path = "weblink.rs"]
+mod weblink;
 
 #[derive(Deserialize, Default)]
 struct LoudQ {
@@ -183,6 +185,7 @@ const INDEX: &str = include_str!("../web/index.html");
 const CSS: &str = include_str!("../web/app.css");
 /// The app's script, kept as several files in web/js/ (read in name order) and served as one module.
 const JS: &str = concat!(
+    include_str!("../web/js/00-web.js"),
     include_str!("../web/js/01-core.js"),
     include_str!("../web/js/02-stage.js"),
     include_str!("../web/js/03-lyrics.js"),
@@ -1480,6 +1483,7 @@ pub async fn run(opts: Options, ready: Option<std::sync::mpsc::Sender<String>>) 
     buddies::init(data_dir.clone(), app.clone());
     hub::init(data_dir.clone());
     hubsetup::init(data_dir.clone());
+    hubsetup::auto_update_later();
     if !app.store.lock().user.roots.is_empty() {
         start_scan(app.clone());
     } else {
@@ -1579,5 +1583,6 @@ pub async fn run(opts: Options, ready: Option<std::sync::mpsc::Sender<String>>) 
             std::process::exit(0);
         }
     });
+    weblink::set_router(router.clone());
     axum::serve(listener, router).await.unwrap();
 }

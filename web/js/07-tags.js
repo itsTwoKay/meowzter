@@ -942,7 +942,8 @@ const ArtFinder = {
     const q = `artist=${encodeURIComponent($('#afArtist', this.root).value)}&album=${encodeURIComponent($('#afAlbum', this.root).value)}`;
     const all = await Promise.all(Object.keys(SOURCES).map((s) => api(`/api/lookup/search?source=${s}&${q}`).catch(() => null)));
     const seen = new Set(); this.results = [];
-    for (let i = 0; i < 8; i++) for (const list of all) { const r = list?.[i]; if (r?.cover_thumb && !seen.has(r.cover_full)) { seen.add(r.cover_full); this.results.push(r); } }
+    // (v36) everything each source offers (not just its first 8), whether or not it looks like the same album
+    for (let i = 0; i < 20; i++) for (const list of all) { const r = list?.[i]; const u = r?.cover_full || r?.cover_thumb; if (u && !seen.has(u)) { seen.add(u); this.results.push(r); } }
     if (!this.results.length) { g.innerHTML = `<p class="muted">${all.every((x) => x === null) ? 'Couldn\'t reach the artwork sources. Check your internet connection.' : 'No artwork found. Try a shorter album name.'}</p>`; return; }
     // (v30) drawn once; each picture's size arrives from the server (which reads only the start of the
     // file) and is written into its card, and the cards are put biggest first once they're all in —
@@ -959,12 +960,21 @@ const ArtFinder = {
     setTimeout(() => { if (gen === this.gen) this.sort(); }, 6000);
   },
   render() {
-    $('#afGrid', this.root).innerHTML = this.results.map((r, i) => `<button class="af-c" data-pick="${i}"><span class="af-size">…</span><img src="${esc(r.cover_thumb)}" alt="" decoding="async" onerror="this.closest('.af-c').hidden=true"><b>${esc(r.title)}</b><span>${esc(r.artist)}${r.date ? ' · ' + esc(r.date.slice(0, 4)) : ''} · ${esc(SOURCES[r.source] || r.source)}</span></button>`).join('');
+    const g = $('#afGrid', this.root);
+    g.innerHTML = this.results.map((r, i) => `<button class="af-c" data-pick="${i}"><span class="af-size">…</span><img src="${esc(r.cover_thumb || r.cover_full)}" alt="" decoding="async"><b>${esc(r.title)}</b><span>${esc(r.artist)}${r.date ? ' · ' + esc(r.date.slice(0, 4)) : ''} · ${esc(SOURCES[r.source] || r.source)}</span></button>`).join('');
+    // (v36) a small preview that won't load isn't a reason to drop the cover: try the full-size picture,
+    // and if that won't show either, the card stays (marked) as long as the picture itself exists
+    for (const img of $$('img', g)) img.addEventListener('error', () => {
+      const c = img.closest('.af-c'), r = this.results[+c.dataset.pick];
+      if (r.cover_full && img.src !== r.cover_full && !img.dataset.full) { img.dataset.full = 1; img.src = r.cover_full; return; }
+      c.classList.add('noprev'); if (this.sizes[r.cover_full] === null) c.hidden = true;
+    });
   },
   label(r) {
     const i = this.results.indexOf(r), el = $(`#afGrid [data-pick="${i}"] .af-size`, this.root); if (!el) return;
     const sz = this.sizes[r.cover_full];
     el.textContent = sz ? `${sz[0]} × ${sz[1]}` : '?'; el.classList.toggle('hi', !!sz && sz[0] >= 1000);
+    if (sz === null && el.closest('.af-c')?.classList.contains('noprev')) el.closest('.af-c').hidden = true; // no picture there at all
   },
   sort() {
     const g = $('#afGrid', this.root); if (!g) return;

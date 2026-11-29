@@ -36,6 +36,12 @@ ENV
   chmod 640 /etc/meowzter-hub.env; chgrp meowzter /etc/meowzter-hub.env
 fi
 install -m 644 "$HERE/meowzter-hub.service" /etc/systemd/system/meowzter-hub.service
+# (v36) and keeps itself up to date from the GitHub releases
+if [ -f "$HERE/autoupdate.sh" ]; then
+  install -m 755 "$HERE/autoupdate.sh" /opt/meowzter-hub/autoupdate.sh
+  install -m 644 "$HERE/meowzter-hub-update.service" /etc/systemd/system/meowzter-hub-update.service
+  install -m 644 "$HERE/meowzter-hub-update.timer" /etc/systemd/system/meowzter-hub-update.timer
+fi
 
 echo "== HTTPS (Caddy)"
 sed "s/{\$HUB_DOMAIN}/$DOMAIN/" "$HERE/Caddyfile" > /etc/caddy/Caddyfile
@@ -54,6 +60,7 @@ chmod 755 /etc/cron.daily/meowzter-hub-backup
 
 systemctl daemon-reload
 systemctl enable --now meowzter-hub
+[ -f /etc/systemd/system/meowzter-hub-update.timer ] && systemctl enable --now meowzter-hub-update.timer >/dev/null 2>&1 || true
 systemctl restart caddy
 sleep 2
 curl -fsS http://127.0.0.1:8080/api/health >/dev/null && echo "Meowzter Hub is running: https://$DOMAIN" || { echo "It didn't start — see: journalctl -u meowzter-hub"; exit 1; }

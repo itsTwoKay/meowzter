@@ -520,7 +520,8 @@ const Buddies = {
     const sh = st.shared.map((s) => `<button class="nav-item sh-pl" data-src="shared" data-id="${s.id}" aria-current="${cur('shared', s.id)}">${icon('peers')} <span class="nl">${esc(s.name)}</span><span class="count">${s.tracks.length}</span></button>`).join('');
     const myP = this.profiles.get('me'), myAv = this.pic('me', 'avatar', myP);
     const you = `<button class="nav-item fr-item fr-me" data-src="friend" data-id="me" aria-current="${cur('friend', 'me')}"><span class="fr-av">${myAv ? `<img src="${myAv}" alt="">` : esc((st.me.name || '?').slice(0, 1).toUpperCase())}${stDot(Social.status())}</span><span class="fr-t"><b>${userTag(st.me.name, st.me.tag)}</b><small>Your profile</small></span></button>`;
-    return sec('shared', 'h-fr', `<span>Friends</span> <button id="addFriend" aria-label="Add a friend">+</button>`, you + fr + sh);
+    // (v36) just your friends here: not you, and no #numbers (your profile is in the Meowzter menu and the friends panel)
+    return sec('shared', 'h-fr', `<span>Friends</span> <button id="addFriend" aria-label="Add a friend">+</button>`, (fr || '<p class="side-empty">No friends yet</p>') + sh);
   },
   // ---- adding friends
   async dialog() {
@@ -571,23 +572,29 @@ const HubUI = {
         <button class="bubble ghost" data-hub="page">Account page</button><button class="bubble" data-hub="out">Sign out</button></div>${await HubSetup.serverHtml()}`;
     } else {
       el.innerHTML = `<form class="hub-form" id="hubForm">
-        <input class="field" name="url" placeholder="Hub address" value="${esc(s.url || s.default_url || '')}" spellcheck="false" autocomplete="url">
+        <input class="field" name="url" placeholder="Server address" value="${esc(s.url || s.default_url || '')}" spellcheck="false" autocomplete="url" ${s.default_url && (!s.url || s.url === s.default_url) ? 'hidden' : ''}>
         <input class="field" name="login" placeholder="Username or email" autocomplete="username" spellcheck="false">
         <input class="field" name="password" type="password" placeholder="Password" autocomplete="current-password">
-        <div class="btn-row" style="margin:0"><button class="bubble pink" type="submit">Sign in</button><button class="bubble ghost" type="button" data-hub="new">Create account</button><button class="bubble ghost" type="button" data-hub="own">Run your own Hub…</button></div>
+        <div class="btn-row" style="margin:0"><button class="bubble pink" type="submit">Sign in</button><button class="bubble ghost" type="button" data-hub="new">Create account</button><span class="hub-gap"></span><button class="linkish hub-other" type="button" data-hub="other">Another server…</button></div>
         <p class="err" id="hubErr">${s.error ? esc(s.error) : ''}</p></form>`;
       $('#hubForm', el).onsubmit = async (e) => {
         e.preventDefault(); const f = e.target, btn = $('button[type=submit]', f); btn.disabled = true; $('#hubErr', el).textContent = '';
-        try { await api('/api/hub/login', { body: { url: f.url.value, login: f.login.value, password: f.password.value } }); await Buddies.load(); this.render(el); }
+        try { await api('/api/hub/login', { body: { url: f.url.value, login: f.login.value, password: f.password.value } }); await Buddies.load(); this.render(el); Devices.start(); }
         catch (er) { $('#hubErr', el).textContent = er.message; btn.disabled = false; }
       };
     }
     el.onclick = async (e) => {
       const a = e.target.closest('[data-hub]')?.dataset.hub; if (!a) return;
       if (a === 'out') { await api('/api/hub/logout', { body: {} }).catch(() => {}); this.render(el); }
-      if (a === 'own') HubSetup.open();
-      if (a === 'srvupdate') HubSetup.update();
-      if (a === 'srvremove') HubSetup.remove();
+      if (a === 'other') { const u = $('#hubForm [name=url]', el); u.hidden = false; u.value = ''; u.focus(); e.target.closest('[data-hub]').hidden = true; }
+      if (a === 'srvmore') {
+        const r = e.target.closest('[data-hub]').getBoundingClientRect();
+        Menu.show(r.left, r.bottom + 4, [
+          { label: 'Update it now', act: () => HubSetup.update() },
+          { label: 'Move it to a new address…', act: () => HubSetup.address() },
+          '-', { label: 'Delete the server…', act: () => HubSetup.remove() },
+        ], { minWidth: 220 });
+      }
       if (a === 'page') window.open(s.url.replace(/\/$/, '') + '/account', '_blank', 'noopener');
       if (a === 'new') { const u = $('#hubForm [name=url]', el).value.trim(); if (!u) return ($('#hubErr', el).textContent = 'Type the Hub address first'); window.open((/^https?:\/\//.test(u) ? u : 'https://' + u).replace(/\/$/, '') + '/signup', '_blank', 'noopener'); }
     };
@@ -621,7 +628,8 @@ const HubSetup = {
   async serverHtml() {
     const st = await api('/api/hubsetup/state').catch(() => null);
     if (!st?.server?.host) return '';
-    return `<div class="hs-srv"><span class="muted">Your server · ${esc(st.server.host)}</span><button class="linkish" data-hub="srvupdate">Update the Hub</button><button class="linkish" data-hub="srvremove">Delete the server</button></div>`;
+    // (v36) only on the computer that set the server up; it updates itself, so this is just a line
+    return `<div class="hs-srv"><span class="muted">Your server · ${esc(st.server.host)} · keeps itself up to date</span><button class="icon-btn" data-hub="srvmore" aria-label="Server">⋯</button></div>`;
   },
   open() {
     const f = this.form || {};
@@ -669,7 +677,7 @@ const HubSetup = {
       const st = await api('/api/hubsetup/state').catch(() => null);
       if (st) {
         const done = !!st.done, failed = !st.running && !!st.error;
-        run.innerHTML = `<h3>${done ? 'Your Hub is ready' : failed ? 'Stopped' : st.kind === 'update' ? 'Updating your Hub' : 'Setting up your Hub'}</h3>
+        run.innerHTML = `<h3>${done ? 'Your Hub is ready' : failed ? 'Stopped' : st.kind === 'update' ? 'Updating your Hub' : st.kind === 'address' ? 'Moving your Hub' : 'Setting up your Hub'}</h3>
           <ol class="hs-steps">${st.steps.map((s, i) => `<li class="${i < st.step || done ? 'ok' : i === st.step ? (failed ? 'bad' : 'now') : ''}"><span class="hs-mark">${i < st.step || done ? icon('check') : i === st.step && !failed ? '<span class="spin-dot"></span>' : ''}</span>${esc(s)}${i === st.step && st.note && !done ? `<small>${esc(st.note)}</small>` : ''}</li>`).join('')}</ol>
           ${failed ? `<p class="err">${esc(st.error)}</p><div class="btn-row"><button class="bubble pink" data-hs="retry">Try again</button><button class="bubble ghost" data-hs="edit">Change details</button></div>` : ''}
           ${done ? `<p><a href="${esc(st.done)}" target="_blank" rel="noopener">${esc(st.done.replace(/^https?:\/\//, ''))}</a></p><div class="btn-row"><button class="bubble pink" data-dlg-x>Done</button></div>` : ''}`;
@@ -689,6 +697,21 @@ const HubSetup = {
     try { await api('/api/hubsetup/update', { body: {} }); } catch (er) { return; }
     if (!this.w?.isConnected) this.w = Dlg.open(`<div class="hs" style="display:none" id="hsForm"></div><div class="hs-run" id="hsRun"></div>`, { width: 460, label: 'Update your Hub', onClose: () => clearTimeout(this.t) });
     this.watch();
+  },
+  /** (v36) A bought domain: point it at the server, then move the Hub there (the old address keeps working). */
+  async address() {
+    const st = await api('/api/hubsetup/state').catch(() => null), ip = st?.server?.ip || '';
+    const w = Dlg.open(`<form class="hs" id="hsAddr"><h3>Move to a new address</h3>
+      <p class="muted hs-sub">At the company you bought the domain from, add an <b>A record</b> for it pointing to <b>${esc(ip)}</b>. Then type the address here. ${esc(st?.server?.host || '')} keeps working too.</p>
+      <input class="field" name="host" placeholder="music.example.com" spellcheck="false" required autofocus>
+      <div class="btn-row"><button class="bubble pink" type="submit">Move it</button><button class="bubble ghost" type="button" data-dlg-x>Cancel</button></div><p class="err"></p></form>`, { width: 460, label: 'Move to a new address' });
+    $('#hsAddr', w).onsubmit = async (e) => {
+      e.preventDefault();
+      try { await api('/api/hubsetup/address', { body: { host: e.target.host.value } }); } catch (er) { return ($('.err', w).textContent = er.message); }
+      Dlg.close(w);
+      this.w = Dlg.open(`<div class="hs" style="display:none" id="hsForm"></div><div class="hs-run" id="hsRun"></div>`, { width: 460, label: 'Moving your Hub', onClose: () => clearTimeout(this.t) });
+      this.watch();
+    };
   },
   remove() {
     const w = Dlg.open(`<form class="hs" id="hsDel"><h3>Delete the server?</h3><p class="muted hs-sub">The Hub and every account on it go with it. Your music stays here.</p>

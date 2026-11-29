@@ -194,15 +194,18 @@ const Settings = {
           <div class="set-grid" style="margin-top:10px"><span>Crossfade</span><div class="xf-row"><input type="range" id="xfSet" min="0" max="12" step="1" value="${+LS.get('xfade', 0) || 0}"><output id="xfOut">${+LS.get('xfade', 0) ? `${+LS.get('xfade', 0)} s` : 'Off'}</output></div></div>
           <div class="set-grid" style="margin-top:10px"><span>Shuffle</span><div class="seg"><button data-smartset="1" aria-pressed="${SmartShuffle.on()}">Smart</button><button data-smartset="0" aria-pressed="${!SmartShuffle.on()}">Plain</button></div></div>
 </section>
+        <section class="set-sec" id="setEq"><h3>Equalizer</h3><div id="eqSetBox"></div></section>
+        <section class="set-sec" id="setDock"><h3>Player bar</h3><p class="muted set-note">The buttons on the right of the player bar: turn them on or off, and drag them into the order you like.</p><div id="dockSetBox">${DockBtns.settingsHtml()}</div></section>
         <section class="set-sec" id="setLook"><h3>Appearance</h3>
           <div class="set-grid">
             <span>Theme</span><div class="seg">${[['light', 'Light'], ['dark', 'Dark'], ['system', 'Follow the system']].map(([k, l]) => `<button data-themeset="${k}" aria-pressed="${Theme.pref === k}">${l}</button>`).join('')}</div>
             <span>Album art</span><div class="seg">${[['flat', 'Flat covers'], ['case', '3D jewel cases']].map(([k, l]) => `<button data-casestyle="${k}" aria-pressed="${(FLAT ? 'flat' : 'case') === k}">${l}</button>`).join('')}</div>
-            <span>Layout</span><div class="btn-row" style="margin:0"><button class="bubble" data-s="layout">Edit layout…</button><button class="bubble ghost" data-s="layoutreset">Reset</button></div>
+            <span>Player bar</span><div class="seg">${[['bottom', 'Bottom'], ['top', 'Top'], ['left', 'Left'], ['right', 'Right']].map(([k, l]) => `<button data-layset="dock:${k}" aria-pressed="${Layout.p.dock === k}">${l}</button>`).join('')}</div>
+            <span>Queue</span><div class="seg">${[['left', 'Left'], ['right', 'Right']].map(([k, l]) => `<button data-layset="queue:${k}" aria-pressed="${Layout.p.queue === k}">${l}</button>`).join('')}</div>
           </div>
           <label class="check"><input type="checkbox" id="tintIn" ${Tint.on ? 'checked' : ''}> Colour the app with the album that's playing</label>
           <label class="check"><input type="checkbox" id="motionIn" ${lessMotion() ? 'checked' : ''}> Less motion</label>
-          <p class="muted set-note">Album size: Ctrl + and Ctrl − (or Ctrl + mouse wheel) over the albums. Volume: + and −.</p>
+          <p class="muted set-note">Interface size: Ctrl + and Ctrl − (Ctrl 0 for the usual size). Album size: Ctrl Shift + and Ctrl Shift −, or Ctrl + mouse wheel over the albums. Volume: + and −.</p>
 </section>
         <section class="set-sec" id="setShare"><h3>Sharing &amp; friends</h3>
           <div class="set-grid">
@@ -234,9 +237,10 @@ const Settings = {
           <kbd>Q</kbd><span>Queue</span><kbd>Ctrl T · Ctrl W</kbd><span>New tab · close tab</span><kbd>Ctrl Tab</kbd><span>Next tab</span><kbd>Alt ← →</kbd><span>Back · forward</span><kbd>L</kbd><span>Lyrics (full view)</span><kbd>F11 · F</kbd><span>Full screen</span><kbd>V</kbd><span>Equalizer</span><kbd>S</kbd><span>Shuffle</span><kbd>R</kbd><span>Repeat</span><kbd>M</kbd><span>Mute</span><kbd>Esc</kbd><span>Close</span></div></section>
       </div></div></div>`;
     this.renderRoots();
+    EqUI.mount($('#eqSetBox'), true); DockBtns.wire($('#dockSetBox'));
     Conns.render();
     HubUI.render();
-    if (section) requestAnimationFrame(() => $({ account: '#setAccount', folders: '#setFolders', spotify: '#setSpotify', downloads: '#setDownloads', hidden: '#setHidden', remote: '#setRemote', scrobble: '#setScrobble', about: '#setAbout', backup: '#setBackup', keyboard: '#setKeys', appearance: '#setLook', slsk: '#setSlsk' }[section] || '#setSlsk')?.scrollIntoView({ block: 'start' }));
+    if (section) requestAnimationFrame(() => $({ account: '#setAccount', eq: '#setEq', dock: '#setDock', folders: '#setFolders', spotify: '#setSpotify', downloads: '#setDownloads', hidden: '#setHidden', remote: '#setRemote', scrobble: '#setScrobble', about: '#setAbout', backup: '#setBackup', keyboard: '#setKeys', appearance: '#setLook', slsk: '#setSlsk' }[section] || '#setSlsk')?.scrollIntoView({ block: 'start' }));
     api('/api/datadir').then((d) => { const el = $('#dataDir'); if (el) el.textContent = d.path; }).catch(() => {});
     $('#importIn').onchange = (e) => { const f = e.target.files[0]; if (f) this.importBackup(f); };
     const w = $('#setWrap');
@@ -277,6 +281,7 @@ const Settings = {
     const cs = e.target.closest('[data-casestyle]');
     if (cs) { if ((FLAT ? 'flat' : 'case') !== cs.dataset.casestyle) { LS.set('caseStyle', cs.dataset.casestyle); putSettings(true).then(() => location.reload()); } return; }
     const th = e.target.closest('[data-themeset]'); if (th) { Theme.set(th.dataset.themeset); return; }
+    const lay = e.target.closest('[data-layset]'); if (lay) { const [k, v] = lay.dataset.layset.split(':'); Layout.set(k, v); $$(`[data-layset^="${k}:"]`).forEach((x) => x.setAttribute('aria-pressed', x === lay)); return; }
     if (e.target.closest('[data-setfr]')) return Buddies.dialog();
     const sp2 = e.target.closest('[data-shareplat]'); if (sp2) { LS.set('sharePlat', sp2.dataset.shareplat); $$('[data-shareplat]').forEach((x) => x.setAttribute('aria-pressed', x === sp2)); return; }
     if (e.target.closest('[data-rmshow]')) return PhoneRemote.show($('#rmBox'));
@@ -367,6 +372,8 @@ const Conns = {
     if (!st) return `<p class="err">Couldn't ask the Meowzter server about Spotify.</p>`;
     const uri = `<div class="copy-row"><code>${esc(st.redirect_uri)}</code><button class="bubble small" data-copy="${esc(st.redirect_uri)}">${icon('copy')} Copy</button></div>`;
     const idRow = `<div class="copy-row"><input class="field" id="spClient" value="${esc(st.client_id || '')}" placeholder="Client ID (32 letters and numbers)" spellcheck="false" aria-label="Spotify Client ID"><button class="bubble small" data-sp="saveid">Save</button></div>`;
+    // (v36) the sign-in comes back to the computer Meowzter runs on: from a browser elsewhere it can't
+    if (WEB && !st.connected) return `<p class="muted set-note" style="margin-top:0">Connect Spotify from Meowzter on your computer (Settings → Spotify): it takes one click there, and then it's here too.</p>`;
     if (!st.configured) {
       return `<p class="muted set-note" style="margin-top:0">Bring the albums saved in your Spotify library into the library. They show with a badge, open in Spotify, and an album you also have as files only shows once.</p>
         <ol class="steps"><li>Sign in at <a href="https://developer.spotify.com/dashboard" target="_blank" rel="noopener">developer.spotify.com/dashboard</a> and create an app (any name; tick <b>Web API</b>).</li>
@@ -386,7 +393,7 @@ const Conns = {
       <div class="set-grid sp-badge-row"><span>Badge</span><div class="btn-row"><span class="sp-badge inline">${Spot.badge()}</span>
         <button class="bubble small" data-sp="badge">${icon('image')} Use Spotify's icon…</button>${st.badge ? '<button class="bubble small" data-sp="nobadge">Plain badge</button>' : ''}<input type="file" id="spBadgeIn" accept="image/png,image/svg+xml,image/webp" hidden></div></div>
       <p class="muted set-note">Meowzter doesn't include Spotify's logo. To show it on the covers, download the icon from Spotify's <a href="https://developer.spotify.com/documentation/design" target="_blank" rel="noopener">design guidelines</a> and choose it here.</p>
-      <details class="tp-more"><summary>App details</summary><p class="muted set-note">Redirect URI registered on your Spotify app:</p>${uri}<p class="muted set-note">Client ID:</p>${idRow}</details><p class="err" id="spErr"></p>`;
+      ${st.builtin ? `<details class="tp-more"><summary>Use your own Spotify app instead</summary><p class="muted set-note">Make an app at <a href="https://developer.spotify.com/dashboard" target="_blank" rel="noopener">developer.spotify.com/dashboard</a>, add this Redirect URI:</p>${uri}<p class="muted set-note">and paste its Client ID:</p>${idRow}</details>` : `<details class="tp-more"><summary>App details</summary><p class="muted set-note">Redirect URI registered on your Spotify app:</p>${uri}<p class="muted set-note">Client ID:</p>${idRow}</details>`}<p class="err" id="spErr"></p>`;
   },
   slHtml(st) {
     st ||= {};

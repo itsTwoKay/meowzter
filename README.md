@@ -29,6 +29,8 @@ On Windows, setup asks whether to install just for you (no admin rights needed) 
 - **Lyrics that keep time.** Synced lyrics fill in word by word, full screen, and can be saved into your files.
 - **Friends by username.** See what friends are playing, look through each other's libraries, and play from them.
 - **Listening parties.** Share one link and everyone hears the same song at the same moment.
+- **In your browser and on your phone.** Sign in on the website and the whole app plays from your computer, straight from it to you.
+- **Every device in step.** Like Spotify: see what's playing on your other computers, phones and browsers, and move the music between them.
 - **Fills the gaps.** Finds missing songs and covers, and fixes wrong tags with an Mp3tag-style editor and an album auto-tagger.
 - **Made to be yours.** Tabs, smart lists, an equalizer, a phone remote, Last.fm scrobbling, light and dark, and keyboard shortcuts.
 
@@ -43,7 +45,7 @@ Everything else is in **[the guide](docs/GUIDE.md)**, and what changed in each v
 
 ## Listening with friends
 
-Friends find each other through a **Meowzter Hub**, a small server that keeps accounts, friend lists and who's online. Songs always go straight from one friend's computer to the other's; the Hub never holds anyone's music.
+Friends find each other through a **Meowzter Hub**, a small server that keeps accounts, friend lists and who's online. Songs always go straight from one computer to another (the browser version connects to your computer the same way, with WebRTC); the Hub introduces them and never holds anyone's music. Meowzter's own Hub is built in; it keeps itself up to date from the releases here.
 
 Sign in from the Meowzter menu → *Friends* → *Account*. To run your own Hub on a $4–6/month server, use *Run your own Hub…* in the same place, which sets it up for you. You can also do it by hand: see [`hub/README.md`](hub/README.md).
 

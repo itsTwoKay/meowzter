@@ -3315,12 +3315,10 @@ body.autoscrolling, body.autoscrolling * { cursor: ns-resize !important; user-se
 @keyframes pb-pop { from { opacity: 0; scale: .7; } to { opacity: 1; scale: 1; } }
 
 /* Loading: a still square that fills from the bottom up, again and again (no spinning) */
-.spin-dot, .jobs-btn.busy .jobs-ring, .dl-ring.spin, #playBtn.loading::after, #playBtn.ending::after {
+.jobs-btn.busy .jobs-ring, #playBtn.loading::after, #playBtn.ending::after {
   border: 2px solid color-mix(in srgb, currentColor 28%, transparent) !important;
   background-image: linear-gradient(currentColor, currentColor) !important; background-position: center bottom !important; background-repeat: no-repeat !important; background-clip: padding-box !important; background-color: transparent !important; background-size: 100% 0%;
   animation: fill-up 1.15s cubic-bezier(.16, 1, .3, 1) infinite !important; rotate: none; }
-.spin-dot { color: var(--text); }
-.dl-ring.spin { color: var(--accent); }
 #playBtn.loading::after { transform: none; }
 #playBtn.ending::after { transform: none; }
 @keyframes fill-up { 0% { background-size: 100% 0%; } 72% { background-size: 100% 100%; } 100% { background-size: 100% 100%; } }
@@ -3334,4 +3332,137 @@ body.autoscrolling, body.autoscrolling * { cursor: ns-resize !important; user-se
 .menu.app-menu { animation: am-in .16s cubic-bezier(.16, 1, .3, 1) both; }
 @keyframes am-in { from { opacity: 0; translate: 0 -4px; } to { opacity: 1; translate: 0 0; } }
 @media (max-width: 860px) { .logo { display: flex !important; } .logo .logo-name { display: none; } }
-.dl-ring.spin { -webkit-mask: none; mask: none; }
+
+/* ===================== v36 ===================== */
+/* Loading a page or a list: a round spinner (the one thing that's round) */
+.spin-dot:not(#_):not(#__) { display: inline-block; width: 14px; height: 14px; vertical-align: -2px; border-radius: 50% !important; border: 2px solid color-mix(in srgb, currentColor 20%, transparent); border-top-color: currentColor; background: none; animation: spin .75s linear infinite !important; color: var(--text-2); }
+/* (v36) friends are listed by name: no #numbers in the lists (requests still show them, so you can tell
+   who's asking; a profile shows its number when you point at the name) */
+.so-list .utag, .so-head .utag, .fr-item .utag { display: none; }
+.side-empty { margin: 2px 0 6px 12px; font-size: 12.5px; color: var(--text-3); }
+.af-c.noprev img { visibility: hidden; }
+.af-c.noprev::after { content: "No preview"; position: absolute; left: 50%; top: 38%; translate: -50% -50%; font-size: 12px; color: var(--text-3); pointer-events: none; }
+.af-c { position: relative; }
+.np-line { position: absolute; left: 0; right: 0; height: 2px; margin-top: -1px; background: var(--accent); z-index: 3; pointer-events: none; transition: top .12s cubic-bezier(.16, 1, .3, 1); }
+
+/* (v36) Download rings are rings: round on the outside too (the square-corners rule had turned their
+   backing into little squares). A song or a record waiting to start: the ring turns; once it's coming
+   in: it fills round, with the percentage. */
+.dl-ring:not(#_):not(#__), .sr-card.getting .sr-pic:not(#_)::after { border-radius: 50% !important;
+  -webkit-mask: radial-gradient(circle closest-side, transparent 58%, #000 62%, #000 97%, transparent 100%); mask: radial-gradient(circle closest-side, transparent 58%, #000 62%, #000 97%, transparent 100%); }
+.dl-ring.spin:not(#_):not(#__) { background: conic-gradient(var(--accent) 0 26%, color-mix(in srgb, var(--text-3) 35%, transparent) 0); animation: spin .8s linear infinite !important; border: 0 !important; }
+.sr-card.getting .sr-pic:not(#_)::after { width: 52px; height: 52px; margin: -26px 0 0 -26px; background: conic-gradient(var(--accent) calc(var(--p, .04) * 360deg), rgba(255, 255, 255, .22) 0); transition: background .3s; -webkit-mask: radial-gradient(circle closest-side, transparent 84%, #000 87%, #000 97%, transparent 100%); mask: radial-gradient(circle closest-side, transparent 84%, #000 87%, #000 97%, transparent 100%); }
+.sr-card.getting .sr-pic::before { content: attr(data-pct); position: absolute; left: 50%; top: 50%; translate: -50% -50%; z-index: 4; font-size: 12px; font-weight: 600; color: #fff; font-variant-numeric: tabular-nums; text-shadow: 0 1px 4px rgba(0, 0, 0, .5); pointer-events: none; }
+
+/* ---------- (v36) the equalizer: one look in the popup and in Settings ---------- */
+.eq-pop { width: 560px; }
+.eq-ui { display: flex; flex-direction: column; gap: 14px; }
+.eq-top { display: flex; align-items: center; gap: 10px; }
+.eq-top .switch span { font-weight: 600; }
+.eq-gap { flex: 1; }
+.eq-pick { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 10px; border: 1px solid var(--line); background: var(--fill); color: var(--text); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; transition: background-color .15s; }
+.eq-pick:hover { background: var(--fill-2); }
+.eq-pick .i { width: 12px; height: 12px; opacity: .6; }
+.eq-stage { position: relative; padding: 6px 4px 0; background: linear-gradient(var(--fill), transparent); }
+.eq-curve { position: absolute; left: 44px; right: 4px; top: 28px; height: 132px; width: calc(100% - 48px); pointer-events: none; overflow: visible; }
+.eq-curve .eq-line { fill: none; stroke: var(--accent); stroke-width: 2.5; vector-effect: non-scaling-stroke; opacity: .9; }
+.eq-curve .eq-area { fill: color-mix(in srgb, var(--accent) 14%, transparent); }
+.eq-ui.off .eq-curve { opacity: .25; }
+.eq-ui .eq-bands { position: relative; }
+.eq-ui .eqs::before { background: color-mix(in srgb, var(--text-3) 35%, transparent); }
+.eq-ui .eqs-fill { background: transparent !important; }
+.eq-ui .eqs-thumb { height: 10px; left: 6px; right: 6px; bottom: calc(var(--v) * 100% - 5px); box-shadow: 0 0 0 2px var(--bg); }
+.eq-ui.off .eqs-thumb { background: var(--text-3); }
+.eq-ui .eqb > span { margin-top: 6px; font-size: 11px; color: var(--text-3); }
+.eq-ui .eqb > output { font-size: 11px; color: var(--text-2); }
+.eq-profs h4 { margin: 4px 0 10px; font-size: 13px; color: var(--text-2); font-weight: 600; }
+.eq-chips { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 8px; }
+.eq-chip { position: relative; display: flex; flex-direction: column; align-items: flex-start; gap: 6px; padding: 10px 10px 9px; border: 1px solid var(--line); background: var(--fill); color: var(--text); font: inherit; font-size: 12.5px; text-align: left; cursor: pointer; transition: background-color .15s, border-color .15s; }
+.eq-chip:hover { background: var(--fill-2); }
+.eq-chip.on { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, var(--fill)); }
+.eq-chip svg { width: 100%; height: 26px; }
+.eq-chip polyline { fill: none; stroke: var(--text-2); stroke-width: 2; vector-effect: non-scaling-stroke; }
+.eq-chip.on polyline { stroke: var(--accent); }
+.eq-chip span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.eq-chip i { position: absolute; right: 6px; bottom: 6px; font-style: normal; color: var(--text-3); padding: 0 4px; opacity: 0; transition: opacity .15s; }
+.eq-chip:hover i { opacity: 1; }
+.eq-chip i:hover { color: var(--text); }
+.eq-chip.add { justify-content: center; align-items: center; color: var(--text-2); border-style: dashed; background: transparent; }
+.eq-chip.add .i { width: 18px; height: 18px; }
+
+/* ---------- (v36) Settings → Player bar ---------- */
+.dock-set { list-style: none; margin: 8px 0 10px; padding: 0; display: flex; flex-direction: column; gap: 2px; max-width: 440px; }
+.dock-set-i { display: flex; align-items: center; gap: 10px; padding: 7px 10px; background: var(--fill); cursor: grab; transition: background-color .15s, opacity .15s; }
+.dock-set-i:hover { background: var(--fill-2); }
+.dock-set-i.lifted { opacity: .45; }
+.dock-set-i .grip { color: var(--text-3); display: grid; }
+.dock-set-i .grip .i, .dock-set-i .dk-ic .i { width: 16px; height: 16px; }
+.dock-set-i .dk-l { flex: 1; }
+.dock-set-i input:not(:checked) ~ * { opacity: .5; }
+.dock-x[aria-pressed="true"] { color: var(--accent); }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+.hub-gap { flex: 1; }
+.hub-other { font-size: 12.5px; color: var(--text-3); }
+.hs-srv { display: flex; align-items: center; gap: 8px; margin-top: 10px; font-size: 12.5px; }
+
+/* ===================== (v36) Meowzter in the browser ===================== */
+.web-screen { position: fixed; inset: 0; z-index: 100001; display: grid; place-items: center; background: var(--bg); transition: opacity .35s cubic-bezier(.16, 1, .3, 1); }
+.web-screen.gone { opacity: 0; pointer-events: none; }
+.ws-box { display: flex; flex-direction: column; align-items: center; gap: 14px; max-width: 420px; padding: 24px; text-align: center; }
+.ws-disc { width: 64px; height: 64px; border-radius: 50% !important; background: conic-gradient(from 0deg, #ff8a6b, #ffc58a, #c79bff, #8ad8ff, #ff8a6b); -webkit-mask: radial-gradient(circle, transparent 9px, #000 10px); mask: radial-gradient(circle, transparent 9px, #000 10px); animation: spin 2.4s linear infinite !important; }
+.ws-t { margin: 6px 0 0; font-size: 18px; font-weight: 650; letter-spacing: -.01em; }
+.ws-sub { margin: 0; color: var(--text-2); }
+.ws-acts { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; margin-top: 6px; }
+.ws-acts a { text-decoration: none; display: inline-flex; align-items: center; }
+
+/* the banner at the top: get the app (✕ puts it away for good) */
+.get-app { position: fixed; z-index: 100000; top: 0; left: 0; right: 0; height: 36px; display: flex; align-items: center; justify-content: center; gap: 14px; padding: 0 44px; font-size: 13px; background: linear-gradient(90deg, #ff8a6b, #ffb27a 45%, #c79bff); color: #1a1014; transition: translate .3s cubic-bezier(.16, 1, .3, 1), opacity .3s; }
+.get-app.gone { translate: 0 -100%; opacity: 0; }
+.get-app .ga-dl { font-weight: 700; color: inherit; text-decoration: underline; text-underline-offset: 2px; }
+.get-app .ga-x { position: absolute; right: 8px; top: 4px; width: 28px; height: 28px; border: 0; background: transparent; color: inherit; font-size: 14px; cursor: pointer; opacity: .7; }
+.get-app .ga-x:hover { opacity: 1; background: rgba(0, 0, 0, .08); }
+html.has-banner .frame { top: calc(var(--dock-t, 0px) + 36px); }
+html.has-banner[data-dock="top"] .dock { top: 36px; }
+
+/* ===================== (v36) on a phone ===================== */
+html.phone { --dock-b: 0px; }
+html.phone .frame { bottom: calc(132px + env(safe-area-inset-bottom)); }
+html.phone .body, html.phone body.q-docked .body { grid-template-columns: 0 0 1fr !important; }
+html.phone .body > .side, html.phone .splitter, html.phone #qToggle, html.phone #sideToggle, html.phone .nav-arrows, html.phone .tabs-wrap, html.phone #histBtn, html.phone #tagsBtn, html.phone .search kbd { display: none !important; }
+html.phone .topbar { padding: 8px 10px !important; gap: 8px !important; }
+html.phone .search { flex: 1; min-width: 0; }
+html.phone .search input { font-size: 16px; } /* (no zoom-in when it's tapped) */
+html.phone .view-title, html.phone .main > header { padding-left: 12px !important; padding-right: 12px !important; }
+html.phone .view-title .pick.gdim, html.phone .view-title .seg-views { display: none !important; }
+html.phone .qpanel.open { position: fixed !important; inset: 0 0 calc(132px + env(safe-area-inset-bottom)) 0 !important; margin: 0 !important; width: auto !important; z-index: 60; }
+/* the player: a slim bar with the song, play and next; tap the song for the album */
+html.phone .dock { left: 0 !important; right: 0 !important; bottom: calc(60px + env(safe-area-inset-bottom)) !important; top: auto !important; width: auto !important; height: 68px !important; transform: none !important; display: grid !important; grid-template-columns: 1fr auto !important; gap: 6px !important; padding: 0 10px !important; border-radius: 0 !important; }
+html.phone .dock .mini-viz, html.phone .dock #shuffleBtn, html.phone .dock #repeatBtn, html.phone .dock #dlNowBtn, html.phone .dock .time, html.phone .dock .dock-tools > :not(#dock-devices):not(#lyricsBtn) { display: none !important; }
+html.phone .dock .dock-center { display: flex; align-items: center; position: static; }
+html.phone .dock .transport { gap: 2px; }
+html.phone .dock .transport .icon-btn, html.phone .dock .dock-tools .icon-btn { width: 44px; height: 44px; }
+html.phone .dock .play-orb { width: 44px; height: 44px; }
+html.phone .dock .seek { position: absolute; left: 0; right: 0; top: -1px; height: 3px; padding: 0; margin: 0; }
+html.phone .dock .seek-bar { height: 3px; }
+html.phone .dock .seek .knob { display: none; }
+html.phone .dock .dock-tools { position: absolute; right: 150px; top: 50%; translate: 0 -50%; display: flex; }
+html.phone .dock .np-disc { width: 44px; height: 44px; }
+/* along the bottom: where to go */
+.phone-nav { display: none; }
+html.phone .phone-nav { position: fixed; z-index: 36; left: 0; right: 0; bottom: 0; height: calc(60px + env(safe-area-inset-bottom)); padding-bottom: env(safe-area-inset-bottom); display: grid; grid-template-columns: repeat(4, 1fr); background: var(--bg); border-top: 1px solid var(--line); }
+.phone-nav button { appearance: none; border: 0; background: none; color: var(--text-3); font: inherit; font-size: 11px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; }
+.phone-nav button .i { width: 22px; height: 22px; }
+.phone-nav button[aria-current="true"] { color: var(--text); }
+html.phone .modal { width: 100% !important; max-width: 100% !important; height: 100%; max-height: 100% !important; }
+html.phone .menu { max-width: calc(100vw - 16px); }
+html.phone .menu button { min-height: 40px; }
+html.phone .social { left: 0 !important; right: 0 !important; top: 0 !important; bottom: calc(132px + env(safe-area-inset-bottom)) !important; width: auto !important; max-height: none !important; }
+html.phone .get-app { display: none; }
+/* (v36) an album on a phone: the cover on top, the songs under it */
+html.phone .stage .case-area { left: 0 !important; width: 100% !important; top: 56px !important; bottom: auto !important; height: 34vh !important; }
+html.phone .stage .case-hint { display: none; }
+html.phone .stage .stage-info { left: 16px !important; right: 16px !important; width: auto !important; top: calc(34vh + 72px) !important; bottom: 0 !important; overflow: auto; transform: none !important; }
+/* (v36) another device is playing: a strip on the player bar says where */
+.remote-bar { position: absolute; left: 0; right: 0; bottom: 100%; height: 22px; display: flex; align-items: center; justify-content: center; gap: 6px; font-size: 12px; background: var(--accent); color: var(--on-accent, #111); }
+.remote-bar .i { width: 14px; height: 14px; }
+#dock.remote-on .np-disc { animation-play-state: running; }

@@ -391,3 +391,112 @@ setInterval(() => { if (!P.audio.paused) NowBars.start(); }, 1000);
 setInterval(() => { if (!P.audio.paused) MiniViz.start(); }, 1000);
 MiniViz.start();
 
+
+/* (v36) Now Playing is the queue itself: drag songs up and down that list to reorder what plays next
+   (a line shows where they'll land); the queue panel follows, and the song that's playing keeps playing. */
+const NpOrder = {
+  from: null, at: -1,
+  on: () => S.source.kind === 'nowplaying' && !!$('#songsBody'),
+  move(positions, target) {
+    const tag = P.queue.map((id, i) => ({ id, cur: i === P.idx, pick: positions.includes(i) }));
+    const picked = tag.filter((x) => x.pick), rest = tag.filter((x) => !x.pick);
+    const before = tag.slice(0, target).filter((x) => !x.pick).length;
+    rest.splice(before, 0, ...picked);
+    P.queue = rest.map((x) => x.id); P.idx = rest.findIndex((x) => x.cur);
+    P.unshuffled = null; P.saveQ(); Q.sync(); Q.render?.();
+  },
+  line(k) {
+    const body = $('#songsBody'); if (!body) return;
+    let ln = $('#npLine'); if (!ln) { ln = h('div', { id: 'npLine', class: 'np-line' }); body.append(ln); }
+    ln.style.top = k * rowH() + 'px'; this.at = k;
+  },
+  clear() { $('#npLine')?.remove(); this.at = -1; },
+};
+$('#main').addEventListener('dragstart', (e) => {
+  NpOrder.from = null;
+  if (!NpOrder.on()) return;
+  const row = e.target.closest('.song'); if (!row) return;
+  const idxs = S.selected.has(+row.dataset.i) ? [...S.selected] : [+row.dataset.i];
+  NpOrder.from = idxs.map((i) => S.songs[i]?._pos).filter((p) => p != null);
+});
+$('#main').addEventListener('dragover', (e) => {
+  if (!NpOrder.from || !NpOrder.on()) return;
+  const body = $('#songsBody'), r = body.getBoundingClientRect();
+  if (e.clientY < r.top - 20 || e.clientY > r.bottom + 20) return NpOrder.clear();
+  e.preventDefault(); e.dataTransfer.dropEffect = 'move';
+  NpOrder.line(clamp(Math.round((e.clientY - r.top) / rowH()), 0, S.songs.length));
+});
+$('#main').addEventListener('drop', (e) => {
+  if (!NpOrder.from || NpOrder.at < 0 || !NpOrder.on()) return;
+  e.preventDefault(); e.stopPropagation();
+  const songAt = S.songs[NpOrder.at], target = songAt ? songAt._pos : P.queue.length;
+  NpOrder.move(NpOrder.from, target);
+  NpOrder.clear(); NpOrder.from = null; DnD.end(); S.selected.clear();
+  renderMain();
+});
+addEventListener('dragend', () => { NpOrder.clear(); NpOrder.from = null; });
+
+/* (v36) The player bar's buttons on the right are yours to arrange: Settings → Player bar shows them
+   all — turn any on or off and drag them into the order you like. Besides the usual ones there are
+   extras (another device, love this song, song radio, add to a playlist, go to the album, downloads,
+   history). The equalizer opens from the spectrum, so its own button starts hidden. */
+const DockBtns = {
+  ITEMS: [
+    { k: 'party', l: 'Listening party', sel: '#partyBtn', icon: 'party' },
+    { k: 'lyrics', l: 'Lyrics', sel: '#lyricsBtn', icon: 'lyrics' },
+    { k: 'queue', l: 'Queue', sel: '#queueBtn', icon: 'queue' },
+    { k: 'devices', l: 'Play on another device', icon: 'cast', act: (b) => Devices.pick(b) },
+    { k: 'eq', l: 'Equalizer', sel: '#eqBtn', icon: 'eq' },
+    { k: 'sleep', l: 'Sleep timer', sel: '#sleepBtn', icon: 'timer' },
+    { k: 'love', l: 'Love this song', icon: 'heart', act: () => { const t = P.current(); if (!t || t.remote) return; rateTrack(t.id, (S.ratings[t.id] || 0) >= 5 ? 0 : 5).then(() => DockBtns.sync()); } },
+    { k: 'radio', l: 'Song radio', icon: 'radio', act: () => { const t = P.current(); if (t) Radio.open({ artist: t.artist, title: t.title, image: coverUrl(S.albumById.get(t.album_id), true) }); } },
+    { k: 'addpl', l: 'Add to a playlist', icon: 'plus', act: (b) => { const t = P.current(); if (!t) return; const r = b.getBoundingClientRect(); Menu.show(r.left, r.top - 8, [...S.playlists.map((p) => ({ label: p.name, act: () => addToPlaylist(p.id, [t.id]) })), '-', { label: 'New playlist…', act: () => newPlaylist([t.id]) }], { minWidth: 200, up: true }); } },
+    { k: 'album', l: 'Go to the album', icon: 'disc', act: () => { const a = S.albumById.get(P.current()?.album_id); if (a) Stage.show(a); } },
+    { k: 'downloads', l: 'Downloads', icon: 'dl', act: () => { SlskTab.show(); $('#slskPage')?.classList.remove('side-off'); } },
+    { k: 'history', l: 'History', icon: 'history', act: () => Hist.toggle() },
+    { k: 'vol', l: 'Volume', sel: '.dock-tools .vol-wrap', icon: 'vol' },
+    { k: 'full', l: 'Full screen', sel: '#fullBtn', icon: 'full' },
+  ],
+  DEFAULT: ['party', 'lyrics', 'queue', 'devices', 'sleep', 'vol', 'full'],
+  get order() { const o = LS.get('dockOrder', null); const all = this.ITEMS.map((x) => x.k); return o ? [...o.filter((k) => all.includes(k)), ...all.filter((k) => !o.includes(k))] : [...this.DEFAULT, ...all.filter((k) => !this.DEFAULT.includes(k))]; },
+  get shown() { return new Set(LS.get('dockShown', null) || this.DEFAULT); },
+  item(k) { return this.ITEMS.find((x) => x.k === k); },
+  el(it) {
+    if (it.sel) return $(it.sel);
+    let b = $(`#dock-${it.k}`);
+    if (!b) { b = h('button', { class: 'icon-btn dock-x', id: `dock-${it.k}`, 'aria-label': it.l, title: it.l }); b.innerHTML = icon(it.icon); b.addEventListener('click', (e) => it.act(e.currentTarget)); }
+    return b;
+  },
+  apply() {
+    const box = $('#dock .dock-tools'), shown = this.shown;
+    for (const k of this.order) { const it = this.item(k), el = this.el(it); if (!el) continue; box.append(el); el.hidden = !shown.has(k); el.style.display = shown.has(k) ? '' : 'none'; }
+    this.sync();
+  },
+  set(order, shown) { if (order) LS.set('dockOrder', order); if (shown) LS.set('dockShown', [...shown]); this.apply(); },
+  /** The love button shows whether this song is loved. */
+  sync() { const b = $('#dock-love'), t = P.current(); if (b) b.setAttribute('aria-pressed', String(!!t && (S.ratings[t.id] || 0) >= 5)); },
+  /** Settings → Player bar */
+  settingsHtml() {
+    const shown = this.shown;
+    return `<ul class="dock-set" id="dockSet">${this.order.map((k) => { const it = this.item(k); return `<li class="dock-set-i" draggable="true" data-dk="${k}"><span class="grip" aria-hidden="true">${icon('drag')}</span><span class="dk-ic">${icon(it.icon)}</span><span class="dk-l">${esc(it.l)}</span><label class="switch"><input type="checkbox" data-dkon="${k}" ${shown.has(k) ? 'checked' : ''}><span class="sr-only">Show</span></label></li>`; }).join('')}</ul>
+      <div class="btn-row"><button class="bubble ghost" data-dkreset>Back to the usual buttons</button></div>`;
+  },
+  wire(box) {
+    box.addEventListener('change', (e) => { const k = e.target.dataset?.dkon; if (!k) return; const s = this.shown; if (e.target.checked) s.add(k); else s.delete(k); this.set(null, s); });
+    box.addEventListener('click', (e) => { if (!e.target.closest('[data-dkreset]')) return; LS.del?.('dockOrder'); LS.set('dockOrder', null); LS.set('dockShown', null); this.apply(); $('#dockSetBox').innerHTML = this.settingsHtml(); });
+    let drag = null;
+    box.addEventListener('dragstart', (e) => { drag = e.target.closest('.dock-set-i'); if (!drag) return; e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', drag.dataset.dk); drag.classList.add('lifted'); });
+    box.addEventListener('dragover', (e) => {
+      if (!drag) return; e.preventDefault();
+      const over = e.target.closest('.dock-set-i'); if (!over || over === drag) return;
+      const r = over.getBoundingClientRect(); over.parentNode.insertBefore(drag, e.clientY > r.top + r.height / 2 ? over.nextSibling : over);
+    });
+    box.addEventListener('dragend', () => { if (!drag) return; drag.classList.remove('lifted'); drag = null; this.set($$('.dock-set-i', box).map((x) => x.dataset.dk)); });
+  },
+};
+DockBtns.apply();
+$('#dock').addEventListener('contextmenu', (e) => {
+  if (!e.target.closest('.dock-tools') || e.target.closest('input')) return;
+  e.preventDefault(); e.stopImmediatePropagation();
+  Menu.show(e.clientX, e.clientY, [{ label: 'Player bar buttons…', act: () => Settings.open('dock') }, '-', { label: 'Player bar', sub: [['bottom', 'At the bottom'], ['top', 'At the top'], ['left', 'On the left'], ['right', 'On the right']].map(([k, l]) => ({ label: l, checked: Layout.p.dock === k, act: () => Layout.set('dock', k) })) }], { minWidth: 200 });
+}, true);

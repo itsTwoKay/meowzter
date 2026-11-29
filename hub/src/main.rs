@@ -20,6 +20,7 @@
 mod db;
 mod mail;
 mod web;
+mod webapp;
 
 use axum::{
     extract::{ConnectInfo, Path as AxPath, Query, State},
@@ -63,6 +64,10 @@ pub struct Hub {
     /// calls waiting for an answer: who must answer, and where the answer goes
     waiting: Mutex<HashMap<String, (String, oneshot::Sender<Value>)>>,
     limits: Mutex<HashMap<String, VecDeque<Instant>>>,
+    /// (v36) what each copy and browser on an account is playing (in memory only), and which
+    /// browsers are about (their mailboxes are named "w-…")
+    acct: Mutex<HashMap<i64, HashMap<String, (Value, Instant)>>>,
+    webs: Mutex<HashMap<String, (i64, Instant)>>,
 }
 type S = State<Arc<Hub>>;
 
@@ -90,6 +95,10 @@ fn unauthorized() -> Response {
 
 #[tokio::main]
 async fn main() {
+    if std::env::args().any(|a| a == "--version" || a == "-V") {
+        println!("meowzter-hub {}", env!("CARGO_PKG_VERSION"));
+        return;
+    }
     let addr: SocketAddr = std::env::var("HUB_ADDR").ok().and_then(|a| a.parse().ok()).unwrap_or(([0, 0, 0, 0], 8080).into());
     let dir = std::path::PathBuf::from(std::env::var("HUB_DATA").unwrap_or_else(|_| "hub-data".into()));
     let public_url = std::env::var("HUB_PUBLIC_URL").unwrap_or_else(|_| format!("http://{addr}")).trim_end_matches('/').to_string();
@@ -106,7 +115,7 @@ async fn main() {
         trust_proxy: std::env::var("HUB_TRUST_PROXY").is_ok_and(|v| v == "1"),
     };
     let conn = db::open(&dir).expect("open the database");
-    let hub = Arc::new(Hub { db: Mutex::new(conn), cfg, boxes: Mutex::new(HashMap::new()), waiting: Mutex::new(HashMap::new()), limits: Mutex::new(HashMap::new()) });
+    let hub = Arc::new(Hub { db: Mutex::new(conn), cfg, boxes: Mutex::new(HashMap::new()), waiting: Mutex::new(HashMap::new()), limits: Mutex::new(HashMap::new()), acct: Mutex::new(HashMap::new()), webs: Mutex::new(HashMap::new()) });
     // now and then: forget sign-in links and resets that ran out, requests nobody answered, old parties
     {
         let hub = hub.clone();
@@ -121,6 +130,10 @@ async fn main() {
                     let _ = c.execute("DELETE FROM sessions WHERE used < ?", [t - 365 * 86_400]);
                 }
                 hub.limits.lock().retain(|_, q| q.back().is_some_and(|t| t.elapsed() < Duration::from_secs(3600)));
+                // browsers that went away: their mailboxes and what they were playing
+                let gone: Vec<String> = { let mut w = hub.webs.lock(); let g = w.iter().filter(|(_, (_, t))| t.elapsed() > Duration::from_secs(600)).map(|(k, _)| k.clone()).collect::<Vec<_>>(); for k in &g { w.remove(k); } g };
+                { let mut b = hub.boxes.lock(); for k in &gone { b.remove(k); } }
+                hub.acct.lock().values_mut().for_each(|m| m.retain(|_, (_, t)| t.elapsed() < Duration::from_secs(3600)));
                 tokio::time::sleep(Duration::from_secs(3600)).await;
             }
         });
@@ -151,8 +164,18 @@ async fn main() {
         .route("/api/dev/request", post(dev_request))
         .route("/api/dev/decline", post(dev_decline))
         .route("/api/dev/party", post(dev_party))
+        // (v36) everything on one account: the browser version reaching its computer, and every copy
+        // and browser knowing what the others are playing
+        .route("/api/acct/devices", get(acct_devices))
+        .route("/api/acct/offer", post(acct_offer))
+        .route("/api/acct/tunnel", post(acct_tunnel))
+        .route("/api/acct/state", post(acct_state))
+        .route("/api/acct/states", get(acct_states))
+        .route("/api/acct/cmd", post(acct_cmd))
+        .route("/api/acct/poll", get(acct_poll))
         .route("/api/health", get(|| async { "ok" }))
         .merge(web::routes())
+        .merge(webapp::routes())
         .layer(axum::extract::DefaultBodyLimit::max(MAX_FRAME * 2))
         .with_state(hub.clone());
     println!("Meowzter Hub on http://{addr}  (public address {})", hub.cfg.public_url);
@@ -265,7 +288,7 @@ fn send_verify(hub: &Hub, user: i64, email: &str) {
 // ---------------------------------------------------------------- the website's account API
 
 async fn config(State(hub): S) -> Json<Value> {
-    Json(json!({ "download": hub.cfg.download_url, "public": hub.cfg.public_url, "repo": hub.cfg.repo }))
+    Json(json!({ "download": hub.cfg.download_url, "public": hub.cfg.public_url, "repo": hub.cfg.repo, "version": env!("CARGO_PKG_VERSION") }))
 }
 
 async fn signup(State(hub): S, ConnectInfo(peer): ConnectInfo<SocketAddr>, h: HeaderMap, Json(r): Json<Value>) -> Response {
@@ -686,6 +709,155 @@ async fn dev_reply(State(hub): S, h: HeaderMap, Json(r): Json<Value>) -> Respons
         let _ = tx.send(json!({ "status": r["status"], "seal": r["seal"], "body": r["body"], "ctype": r["ctype"] }));
     }
     Json(json!({ "ok": true })).into_response()
+}
+
+// ===================================================================== (v36) one account, many places
+/// Signed in (website or app); and `me`, if given, is one of this account's copies or browsers.
+fn acct_user(hub: &Hub, h: &HeaderMap, me: &str) -> Option<i64> {
+    let (uid, kind, _) = session(hub, h)?;
+    if me.is_empty() {
+        return Some(uid);
+    }
+    if let Some(w) = me.strip_prefix("w-") {
+        if w.len() < 8 || w.len() > 40 || !w.chars().all(|c| c.is_ascii_alphanumeric()) {
+            return None;
+        }
+        let mut webs = hub.webs.lock();
+        match webs.get(me) {
+            Some((o, _)) if *o != uid => return None,
+            _ => {
+                webs.insert(me.to_string(), (uid, Instant::now()));
+            }
+        }
+        return Some(uid);
+    }
+    (kind == "app" && mine(hub, uid, me)).then_some(uid)
+}
+/// Every copy and open browser of the account (to tell them all something).
+fn acct_boxes(hub: &Hub, uid: i64) -> Vec<String> {
+    let mut out: Vec<String> = db::devices_of(&hub.db.lock(), uid).into_iter().filter(|(_, _, seen)| online(*seen)).map(|(id, _, _)| id).collect();
+    out.extend(hub.webs.lock().iter().filter(|(_, (u, t))| *u == uid && t.elapsed() < Duration::from_secs(90)).map(|(k, _)| k.clone()));
+    out
+}
+/// This account's computers (copies of Meowzter), online or not.
+async fn acct_devices(State(hub): S, h: HeaderMap) -> Response {
+    let Some(uid) = acct_user(&hub, &h, "") else { return unauthorized() };
+    let list: Vec<Value> = db::devices_of(&hub.db.lock(), uid).into_iter().map(|(id, name, seen)| json!({ "id": id, "name": name, "online": online(seen), "seen": seen })).collect();
+    Json(json!({ "devices": list })).into_response()
+}
+/// Waits (up to 20 s) for one of the account's own copies to answer.
+async fn ask_own(hub: &Hub, uid: i64, to: &str, msg: Value) -> Response {
+    let seen: i64 = {
+        let c = hub.db.lock();
+        if db::device_owner(&c, to) != Some(uid) {
+            return fail(StatusCode::FORBIDDEN, "That computer isn't on your account");
+        }
+        c.query_row("SELECT seen FROM devices WHERE id = ?", [to], |r| r.get(0)).unwrap_or(0)
+    };
+    if !online(seen) {
+        return fail(StatusCode::SERVICE_UNAVAILABLE, "That computer isn't online. Open Meowzter on it.");
+    }
+    let id = random_hex(12);
+    let (tx, rx) = oneshot::channel();
+    hub.waiting.lock().insert(id.clone(), (to.to_string(), tx));
+    let mut m = msg;
+    m["id"] = json!(id);
+    push(hub, to, m);
+    let res = tokio::time::timeout(Duration::from_secs(20), rx).await;
+    hub.waiting.lock().remove(&id);
+    match res {
+        Ok(Ok(v)) => Json(v).into_response(),
+        _ => fail(StatusCode::GATEWAY_TIMEOUT, "Your computer didn't answer"),
+    }
+}
+/// The browser version's offer to connect straight to one of the account's computers.
+async fn acct_offer(State(hub): S, h: HeaderMap, Json(r): Json<Value>) -> Response {
+    let Some(uid) = acct_user(&hub, &h, "") else { return unauthorized() };
+    if !allow(&hub, format!("offer {uid}"), 60, 600) {
+        return fail(StatusCode::TOO_MANY_REQUESTS, "Too many tries");
+    }
+    let to = r["device"].as_str().unwrap_or_default().to_string();
+    ask_own(&hub, uid, &to, json!({ "t": "webrtc", "sdp": r["sdp"] })).await
+}
+/// When a direct line can't be made: one request passed to the computer and its answer back.
+async fn acct_tunnel(State(hub): S, h: HeaderMap, Json(r): Json<Value>) -> Response {
+    let Some(uid) = acct_user(&hub, &h, "") else { return unauthorized() };
+    if !allow(&hub, format!("tunnel {uid}"), 6000, 600) {
+        return fail(StatusCode::TOO_MANY_REQUESTS, "Too many");
+    }
+    let to = r["device"].as_str().unwrap_or_default().to_string();
+    ask_own(&hub, uid, &to, json!({ "t": "tunnel", "req": r["req"] })).await
+}
+/// What one copy or browser is playing now; every other one on the account hears about it.
+async fn acct_state(State(hub): S, h: HeaderMap, Json(r): Json<Value>) -> Response {
+    let me = r["me"].as_str().unwrap_or_default().to_string();
+    let Some(uid) = acct_user(&hub, &h, &me).filter(|_| !me.is_empty()) else { return unauthorized() };
+    if !allow(&hub, format!("state {me}"), 240, 60) {
+        return fail(StatusCode::TOO_MANY_REQUESTS, "Too many");
+    }
+    let mut st = r["state"].clone();
+    st["name"] = json!(r["name"].as_str().unwrap_or("Meowzter").chars().take(60).collect::<String>());
+    st["kind"] = json!(if me.starts_with("w-") { r["kind"].as_str().unwrap_or("web") } else { "app" });
+    st["at"] = json!(now());
+    if r["gone"].as_bool() == Some(true) {
+        hub.acct.lock().entry(uid).or_default().remove(&me);
+    } else {
+        hub.acct.lock().entry(uid).or_default().insert(me.clone(), (st.clone(), Instant::now()));
+    }
+    for b in acct_boxes(&hub, uid) {
+        if b != me {
+            push(&hub, &b, json!({ "t": "acct", "ev": "state", "from": me, "state": if r["gone"].as_bool() == Some(true) { Value::Null } else { st.clone() } }));
+        }
+    }
+    Json(json!({ "ok": true })).into_response()
+}
+async fn acct_states(State(hub): S, h: HeaderMap) -> Response {
+    let Some(uid) = acct_user(&hub, &h, "") else { return unauthorized() };
+    let live: std::collections::HashSet<String> = acct_boxes(&hub, uid).into_iter().collect();
+    let m: serde_json::Map<String, Value> = hub.acct.lock().get(&uid).map(|m| m.iter().filter(|(k, (_, t))| live.contains(*k) && t.elapsed() < Duration::from_secs(600)).map(|(k, (v, _))| (k.clone(), v.clone())).collect()).unwrap_or_default();
+    Json(json!({ "states": m })).into_response()
+}
+/// Play, pause, skip, "play here"… from one copy or browser to another on the same account.
+async fn acct_cmd(State(hub): S, h: HeaderMap, Json(r): Json<Value>) -> Response {
+    let me = r["me"].as_str().unwrap_or_default().to_string();
+    let Some(uid) = acct_user(&hub, &h, &me).filter(|_| !me.is_empty()) else { return unauthorized() };
+    let to = r["to"].as_str().unwrap_or_default().to_string();
+    let ok = if to.starts_with("w-") { hub.webs.lock().get(&to).is_some_and(|(u, _)| *u == uid) } else { db::device_owner(&hub.db.lock(), &to) == Some(uid) };
+    if !ok {
+        return fail(StatusCode::FORBIDDEN, "Not on your account");
+    }
+    push(&hub, &to, json!({ "t": "acct", "ev": "cmd", "from": me, "cmd": r["cmd"] }));
+    Json(json!({ "ok": true })).into_response()
+}
+#[derive(serde::Deserialize)]
+struct MeQ {
+    me: String,
+}
+/// A browser waiting (up to 25 s) for news from the rest of its account.
+async fn acct_poll(State(hub): S, h: HeaderMap, Query(q): Query<MeQ>) -> Response {
+    if !q.me.starts_with("w-") {
+        return bad("Copies of Meowzter hear through /api/dev/poll");
+    }
+    let Some(_) = acct_user(&hub, &h, &q.me) else { return unauthorized() };
+    let deadline = Instant::now() + Duration::from_secs(25);
+    loop {
+        let wake = {
+            let mut b = hub.boxes.lock();
+            let m = b.entry(q.me.clone()).or_insert_with(|| Mailbox { q: VecDeque::new(), wake: Arc::new(Notify::new()) });
+            if !m.q.is_empty() {
+                let out: Vec<Value> = m.q.drain(..).collect();
+                return Json(json!({ "msgs": out })).into_response();
+            }
+            m.wake.clone()
+        };
+        let left = deadline.saturating_duration_since(Instant::now());
+        if left.is_zero() || tokio::time::timeout(left, wake.notified()).await.is_err() {
+            if let Some(w) = hub.webs.lock().get_mut(&q.me) {
+                w.1 = Instant::now();
+            }
+            return Json(json!({ "msgs": [] })).into_response();
+        }
+    }
 }
 
 /// Ask someone to be your friend by their username. The request (the app's invite code, which
