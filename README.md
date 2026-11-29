@@ -21,6 +21,8 @@ A music player for the library on your own computer, with synced lyrics, friends
 
 Every version is on the [releases page](https://github.com/itsTwoKay/meowzter/releases). Meowzter updates itself from there.
 
+**No install:** sign in at [meowzter.duckdns.org](https://meowzter.duckdns.org) and press *Listen* to use Meowzter in a browser or on your phone. It plays from your computer, so that needs Meowzter running and signed in to the same account.
+
 On Windows, setup asks whether to install just for you (no admin rights needed) or for everyone, then offers shortcuts and starting with Windows. The setup program isn't code-signed yet, so Windows may say it's from an unknown publisher: choose *More info → Run anyway*.
 
 ## What it does
@@ -61,7 +63,7 @@ cargo run --release --features desktop --bin cdshelf-desktop   # the desktop app
 cargo run --release --bin cdshelf -- "D:\Music"                # or in your browser, at http://127.0.0.1:7777
 ```
 
-On Windows you can double-click `run-windows.bat` instead. Linux needs `libwebkit2gtk-4.1-dev libgtk-3-dev libxdo-dev` for the desktop window.
+On Windows you can double-click `scripts\run-windows.bat` instead. Linux needs `libwebkit2gtk-4.1-dev libgtk-3-dev libxdo-dev` for the desktop window.
 
 `tests/run_all.sh` runs the whole test suite: unit tests, the API and browser tests (Playwright), and the Hub tests. Every push is built and tested on Windows, macOS and Linux, and pushing a tag such as `v35` publishes a release.
 
@@ -74,12 +76,13 @@ src/            the app: a Rust (axum) server that reads your library, plus the 
 web/            the interface: HTML, CSS and plain JavaScript, no build step
 hub/            Meowzter Hub: accounts, friends and the website (its own README)
 packaging/      the Windows setup program (Inno Setup)
+scripts/        double-click builds for Windows, and run.sh for macOS and Linux
 tests/          API, browser and Hub tests
 docs/           the guide, the changelog, screenshots
 ```
 
 ## Thanks
 
-Meowzter stands on [LRCLIB](https://lrclib.net) for lyrics, [MusicBrainz](https://musicbrainz.org) for tags, [three.js](https://threejs.org) for the 3D jewel cases, [yt-dlp](https://github.com/yt-dlp/yt-dlp), [ffmpeg](https://ffmpeg.org) and [slskd](https://github.com/slskd/slskd), and the Inter typeface.
+Meowzter stands on [LRCLIB](https://lrclib.net) for lyrics, [MusicBrainz](https://musicbrainz.org) for tags, Deezer for similar artists, Google Translate for lyric translations, [three.js](https://threejs.org) for the 3D jewel cases, [yt-dlp](https://github.com/yt-dlp/yt-dlp), [ffmpeg](https://ffmpeg.org) and [slskd](https://github.com/slskd/slskd), and the Inter typeface.
 
 Found a problem or have an idea? [Open an issue](https://github.com/itsTwoKay/meowzter/issues).

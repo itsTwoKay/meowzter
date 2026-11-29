@@ -24,12 +24,12 @@ code-signed): *More info* → *Run anyway*.
 **From the source:** you need Rust (https://rustup.rs — on Windows also accept the Visual Studio
 C++ build tools it offers). Windows 10 and 11 already have WebView2.
 
-**Windows:** double-click `run-windows.bat`. The first time it builds
+**Windows:** double-click `scripts\run-windows.bat`. The first time it builds
 `dist\Meowzter.exe` (several minutes), adds **Meowzter** to your Start menu
 (right-click it there to pin it to the taskbar) and opens it. After that it opens
-straight away. Use `rebuild-windows.bat` after changing or updating the code.
-**macOS / Linux:** `./run.sh` (desktop app) or `./run.sh --browser`.
-**In a browser instead:** `run-in-browser-windows.bat`, or
+straight away. Use `scripts\rebuild-windows.bat` after changing or updating the code.
+**macOS / Linux:** `scripts/run.sh` (desktop app) or `scripts/run.sh --browser`.
+**In a browser instead:** `scripts\run-in-browser-windows.bat`, or
 `cargo run --release --bin cdshelf -- "D:\Music"` (opens `http://127.0.0.1:7777`).
 
 With no folder argument it uses your system Music folder; add or change
@@ -39,6 +39,15 @@ folders any time under Settings. Browser options: `--port 8000`, `--no-open`.
 The desktop app remembers its window size and position.
 
 ## What's in it
+
+**New in 0.37.**
+- **Translate lyrics**: *Translate* under the lyrics puts each line's meaning beneath it; the language beside it picks which (and a second one for songs already in yours). *Original only* takes it away.
+- **Library radio**: right-click a song or an album → *Library radio*, or the player bar's radio button. It keeps going from your own music (that artist and ones like them), never the same artist twice in a row; playing anything else stops it.
+- **Fades**: pause, play and skip fade instead of cutting (Settings → Playback → *Fade in and out when pausing and skipping*).
+- **Share your year**: Year in review → *Share your year…* makes a phone-sized picture to save, copy or share.
+- **On your phone**: open the website on your phone, sign in, *Listen*, then *Install* (Android) or Share → *Add to Home Screen* (iPhone). It opens full screen from its icon; the lock screen shows the song, its progress and the controls.
+- **Keep on this device** (the browser version): right-click (or press and hold) an album. It plays from the phone with no connection; when your computer can't be reached, *Play what's on this device* opens the app with just those. Settings → *On this device* lists them and the room they take.
+- **Shared playlists, together**: changes friends make show within a couple of seconds (new songs light up), the line under the buttons says who else has it open and who changed it last, and anyone in it can right-click a song → *Remove from this playlist*.
 
 **The Meowzter menu.** Click the name at the top left for File, Edit, View, Controls, Tools, Friends and Help — every command with its shortcut. Settings are there too (Ctrl+,).
 

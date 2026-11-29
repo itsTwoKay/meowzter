@@ -1,6 +1,6 @@
 @echo off
 title Meowzter (browser)
-cd /d "%~dp0"
+cd /d "%~dp0.."
 where cargo >nul 2>nul
 if errorlevel 1 (
   echo Rust isn't installed yet. Get it from https://rustup.rs and run this again.

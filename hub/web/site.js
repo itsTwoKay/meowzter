@@ -67,6 +67,9 @@ V['/'] = async () => {
   <section class="m-three">
     ${[['album', 'Open a record.'], ['lyrics', 'Sing along.'], ['grid', 'Listen together.']].map(([img, t], i) => `<figure class="m-rise" style="--d:${i * 90}ms"><img src="/img/${img}.webp" width="1440" height="900" alt="" loading="lazy"><figcaption>${t}</figcaption></figure>`).join('')}
   </section>
+  <section class="m-also">
+    ${[['Lyrics, in your language.', '#ff8a6b', '#ffd27a'], ['On your phone. Even offline.', '#9b7bff', '#7ae0ff'], ['Playlists you edit together.', '#ff6fae', '#ffc58a'], ['Radio from your own shelf.', '#6fe3b4', '#7aa8ff']].map(([t, a, b], i) => `<p class="m-rise" style="--d:${i * 80}ms;--a:${a};--b:${b}"><i aria-hidden="true"></i>${t}</p>`).join('')}
+  </section>
   <section class="m-end m-rise">
     <h2>Give your music a nicer home.</h2>
     <div class="m-dl">${has ? `<a class="m-btn" href="${esc(dlUrl(OS))}" rel="noopener">${dlIcon}<span>Download</span></a>` : ''}${ME ? `<a class="m-btn ghost" href="/app/">Listen in the browser</a>` : `<a class="m-btn ghost" href="/signup">Create account</a>`}</div>
