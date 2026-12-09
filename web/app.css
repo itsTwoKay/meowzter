@@ -3530,3 +3530,19 @@ html.phone.has-banner .topbar { margin-top: 36px; }
 .vgrid.warm { opacity: 0; }
 .vgrid { transition: opacity .28s cubic-bezier(.16, 1, .3, 1); }
 .tile-art::before { display: none; }
+/* (v38) Meowzter's own dragging */
+body.pdrag, body.pdrag * { user-select: none !important; cursor: grabbing !important; }
+.pd-src { opacity: .45; transition: opacity .2s; }
+.pd-ghost { position: fixed; left: 0; top: 0; z-index: 1000; pointer-events: none; display: grid; justify-items: center; gap: 8px; margin: -36px 0 0 -36px; will-change: transform;
+  animation: pd-pick .22s cubic-bezier(.16, 1, .3, 1); }
+@keyframes pd-pick { from { opacity: 0; scale: .7; } }
+.pd-stack { position: relative; width: 72px; height: 72px; }
+.pd-stack i:not(#_) { position: absolute; inset: 0; background: center / cover var(--fill); border-radius: 6px !important;
+  box-shadow: 0 10px 26px rgba(0, 0, 0, .32), 0 0 0 1px rgba(255, 255, 255, .12); transform: rotate(calc(var(--k) * 9deg)) translateX(calc(var(--k) * 10px)); transition: transform .3s cubic-bezier(.16, 1, .3, 1), box-shadow .25s; }
+.pd-ghost.ok .pd-stack i:not(#_) { box-shadow: 0 14px 30px rgba(0, 0, 0, .34), 0 0 0 2px var(--accent); transform: rotate(calc(var(--k) * 14deg)) translateX(calc(var(--k) * 16px)) scale(1.06); }
+.pd-n:not(#_) { position: absolute; right: -10px; top: -10px; min-width: 24px; height: 24px; padding: 0 7px; border-radius: 12px !important; display: grid; place-items: center; background: var(--accent); color: #fff; font-size: 12px; font-weight: 800; box-shadow: 0 4px 10px rgba(0, 0, 0, .25); }
+.pd-label { max-width: 240px; padding: 4px 11px; background: var(--text); color: var(--bg); font-size: 12.5px; font-weight: 650; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; box-shadow: 0 6px 16px rgba(0, 0, 0, .22); }
+.pd-ghost.pd-clone { margin: -20px 0 0 -40px; opacity: .92; }
+.pd-ghost.pd-clone > * { background: var(--panel); box-shadow: 0 12px 28px rgba(0, 0, 0, .3); }
+.pd-ghost.ok.pd-clone > * { box-shadow: 0 12px 28px rgba(0, 0, 0, .3), 0 0 0 2px var(--accent); }
+.pd-ripple:not(#_) { position: fixed; z-index: 999; width: 60px; height: 60px; border-radius: 50% !important; border: 2px solid var(--accent); pointer-events: none; transform: translate(-50%, -50%); }

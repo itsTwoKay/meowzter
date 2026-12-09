@@ -501,3 +501,141 @@ $('#dock').addEventListener('contextmenu', (e) => {
   e.preventDefault(); e.stopImmediatePropagation();
   Menu.show(e.clientX, e.clientY, [{ label: 'Player bar buttons…', act: () => Settings.open('dock') }, '-', { label: 'Player bar', sub: [['bottom', 'At the bottom'], ['top', 'At the top'], ['left', 'On the left'], ['right', 'On the right']].map(([k, l]) => ({ label: l, checked: Layout.p.dock === k, act: () => Layout.set('dock', k) })) }], { minWidth: 200 });
 }, true);
+
+/* (v38) Dragging inside Meowzter is Meowzter's own: no system drag (which on Windows mistook songs for
+   links, put up the "drop the link" cover and wouldn't let go). A press-and-move on anything you can drag
+   picks it up; the same drop places as before answer (the queue, playlists, friends…), told by
+   Meowzter itself. What you carry follows the pointer as a little fanned stack of covers that leans as
+   you move, brightens over somewhere it can land, and either drops in with a ripple or flies home. */
+const PDrag = {
+  pend: null, on: false, src: null, dt: null, over: null, ok: false, g: null, label: '',
+  pos: { x: 0, y: 0 }, at: { x: 0, y: 0 }, vx: 0, tilt: 0, raf: 0, scrollEl: null,
+  init() {
+    // the system's own drag never starts from inside the app (files and links from outside still drop in)
+    document.addEventListener('dragstart', (e) => { if (e.isTrusted && e.target instanceof Element && !e.target.closest('input, textarea, [contenteditable="true"]')) e.preventDefault(); }, true);
+    document.addEventListener('pointerdown', (e) => this.down(e), true);
+    this.mv = (e) => this.move(e); this.upH = (e) => this.up(e); this.esc = (e) => { if (e.key === 'Escape' && this.on) { e.preventDefault(); this.finish(null); } };
+    const g0 = DnD.ghost.bind(DnD);
+    DnD.ghost = (e, label) => { if (!e.isTrusted) { this.label = label || ''; return; } return g0(e, label); };
+  },
+  down(e) {
+    if (e.button !== 0 || e.pointerType === 'touch' || this.on) return;
+    const src = e.target.closest?.('[draggable="true"]');
+    if (!src || e.target.closest('input, textarea, select, [contenteditable="true"], .dlg input')) return;
+    this.pend = { src, x: e.clientX, y: e.clientY };
+    addEventListener('pointermove', this.mv, true); addEventListener('pointerup', this.upH, true); addEventListener('pointercancel', this.upH, true);
+  },
+  fire(el, type, e, rel = null) {
+    const ev = new DragEvent(type, { bubbles: true, cancelable: true, composed: true, clientX: e.clientX, clientY: e.clientY, screenX: e.screenX, screenY: e.screenY, ctrlKey: e.ctrlKey, shiftKey: e.shiftKey, altKey: e.altKey, metaKey: e.metaKey, relatedTarget: rel, dataTransfer: this.dt });
+    return el.dispatchEvent(ev);
+  },
+  move(e) {
+    if (this.pend && !this.on) { if (Math.hypot(e.clientX - this.pend.x, e.clientY - this.pend.y) < 6) return; this.begin(e); if (!this.on) return; }
+    if (!this.on) return;
+    e.preventDefault();
+    this.pos = { x: e.clientX, y: e.clientY }; this.last = e;
+    this.hover(e);
+  },
+  begin(e) {
+    const src = this.pend.src; this.pend = null;
+    this.dt = new DataTransfer(); this.label = '';
+    const go = this.fire(src, 'dragstart', e);
+    if (!go || !this.dt.types.length) { this.dt = null; this.stopListening(); return; }
+    this.on = true; this.src = src; this.over = null; this.ok = false;
+    getSelection()?.removeAllRanges();
+    document.body.classList.add('pdrag'); src.classList.add('pd-src');
+    addEventListener('keydown', this.esc, true);
+    this.r0 = src.getBoundingClientRect();
+    this.pos = this.at = { x: e.clientX, y: e.clientY };
+    this.makeGhost();
+    this.raf = requestAnimationFrame((t) => this.frame(t));
+  },
+  /** What's being carried: up to three covers, fanned, with how many and what. */
+  makeGhost() {
+    const ids = DnD.ids || [];
+    const arts = [], seen = new Set();
+    for (const id of ids) {
+      const t = S.tracks[id], a = t && S.albumById.get(t.album_id);
+      const u = a?.has_art ? coverUrl(a, true) : t?.meta?.image || '';
+      const k = a?.id || u; if (!u || seen.has(k)) continue; seen.add(k); arts.push(u); if (arts.length === 3) break;
+    }
+    if (!arts.length) { const im = this.src.querySelector('img'); if (im?.src) arts.push(im.src); }
+    const n = ids.length, g = document.createElement('div');
+    g.className = 'pd-ghost';
+    if (arts.length) {
+      g.innerHTML = `<div class="pd-stack">${arts.map((u, i) => `<i style="background-image:url('${u.replace(/'/g, '%27')}');--k:${i - (arts.length - 1) / 2}"></i>`).join('')}${n > 1 ? `<b class="pd-n">${n}</b>` : ''}</div>${this.label ? `<span class="pd-label">${esc(this.label)}</span>` : ''}`;
+    } else {
+      const c = this.src.cloneNode(true); c.removeAttribute('id'); c.classList.remove('pd-src', 'sel', 'lifted');
+      c.style.width = Math.min(this.r0.width, 360) + 'px'; c.style.margin = '0';
+      g.classList.add('pd-clone'); g.append(c);
+    }
+    document.body.append(g); this.g = g;
+  },
+  frame(t) {
+    if (!this.on || !this.g) return;
+    const k = 0.32, ax = this.at.x + (this.pos.x - this.at.x) * k, ay = this.at.y + (this.pos.y - this.at.y) * k;
+    this.vx = this.vx * 0.7 + (ax - this.at.x) * 0.3; this.at = { x: ax, y: ay };
+    this.tilt += (clamp(this.vx * 0.9, -12, 12) - this.tilt) * 0.2;
+    this.g.style.transform = `translate(${ax}px, ${ay}px) rotate(${this.tilt.toFixed(2)}deg)`;
+    this.autoscroll();
+    this.raf = requestAnimationFrame((tt) => this.frame(tt));
+  },
+  hover(e) {
+    const el = document.elementFromPoint(e.clientX, e.clientY) || document.body;
+    if (el !== this.over) { if (this.over?.isConnected) this.fire(this.over, 'dragleave', e, el); this.fire(el, 'dragenter', e, this.over); this.over = el; }
+    this.ok = !this.fire(el, 'dragover', e);
+    this.g?.classList.toggle('ok', this.ok);
+    this.scrollEl = this.scrollerOf(el);
+  },
+  scrollerOf(el) {
+    for (let x = el; x && x !== document.body; x = x.parentElement) {
+      const cs = getComputedStyle(x);
+      if (/(auto|scroll)/.test(cs.overflowY) && x.scrollHeight > x.clientHeight + 4) return x;
+    }
+    return null;
+  },
+  /** Near the top or bottom of a list, it scrolls (faster the closer you get). */
+  autoscroll() {
+    const s = this.scrollEl; if (!s) return;
+    const r = s.getBoundingClientRect(), y = this.pos.y, edge = 56;
+    const d = y < r.top + edge ? -(r.top + edge - y) : y > r.bottom - edge ? y - (r.bottom - edge) : 0;
+    if (d) { s.scrollTop += clamp(d * 0.35, -22, 22); if (this.last) this.hover(this.last); }
+  },
+  up(e) {
+    if (!this.on) { this.pend = null; this.stopListening(); return; }
+    e.preventDefault(); e.stopPropagation();
+    // the click that ends a drag isn't also a click on what's underneath
+    const eat = (ev) => { ev.stopPropagation(); ev.preventDefault(); };
+    addEventListener('click', eat, true); setTimeout(() => removeEventListener('click', eat, true), 0);
+    this.hover(e);
+    let landed = false;
+    if (this.ok && this.over) { this.dt.dropEffect = this.dt.effectAllowed === 'move' ? 'move' : 'copy'; this.fire(this.over, 'drop', e); landed = true; }
+    this.finish(landed ? e : null);
+  },
+  finish(e) {
+    const g = this.g, src = this.src;
+    if (!e && this.over?.isConnected && this.last) this.fire(this.over, 'dragleave', this.last, null);
+    if (this.dt && !e) this.dt.dropEffect = 'none';
+    if (src?.isConnected) this.fire(src, 'dragend', e || this.last || { clientX: 0, clientY: 0 });
+    else document.dispatchEvent(new DragEvent('dragend', { bubbles: true, dataTransfer: this.dt }));
+    cancelAnimationFrame(this.raf);
+    this.on = false; this.dt = null; this.over = null; this.ok = false; this.scrollEl = null;
+    document.body.classList.remove('pdrag'); src?.classList.remove('pd-src');
+    removeEventListener('keydown', this.esc, true); this.stopListening();
+    if (!g) return;
+    const from = g.style.transform, ease = 'cubic-bezier(.16, 1, .3, 1)';
+    if (e) {
+      // in it goes, with a ripple where it landed
+      g.animate([{ transform: from, opacity: 1 }, { transform: `translate(${e.clientX}px, ${e.clientY}px) rotate(0deg) scale(.25)`, opacity: 0 }], { duration: 260, easing: ease, fill: 'forwards' }).finished.finally(() => g.remove());
+      const rp = h('i', { class: 'pd-ripple' }); rp.style.left = e.clientX + 'px'; rp.style.top = e.clientY + 'px';
+      document.body.append(rp); rp.animate([{ transform: 'translate(-50%, -50%) scale(.2)', opacity: .9 }, { transform: 'translate(-50%, -50%) scale(2.4)', opacity: 0 }], { duration: 520, easing: ease }).finished.finally(() => rp.remove());
+    } else {
+      // nowhere to land: back where it came from
+      const r = src?.isConnected ? src.getBoundingClientRect() : this.r0;
+      g.animate([{ transform: from, opacity: 1 }, { transform: `translate(${r.left + r.width / 2}px, ${r.top + r.height / 2}px) rotate(0deg) scale(.6)`, opacity: 0 }], { duration: 340, easing: ease, fill: 'forwards' }).finished.finally(() => g.remove());
+    }
+    this.g = null; this.src = null;
+  },
+  stopListening() { removeEventListener('pointermove', this.mv, true); removeEventListener('pointerup', this.upH, true); removeEventListener('pointercancel', this.upH, true); },
+};
+PDrag.init();
