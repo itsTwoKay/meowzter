@@ -636,8 +636,8 @@ $('#seekBar').addEventListener('pointerdown', (e) => {
    ===================================================================== */
 const LibRadio = {
   on: false, seed: null, rel: new Map(), used: new Set(), recent: [], name: '',
-  pool() { return Object.values(S.tracks).filter((t) => !t.remote && !t.lazy && !t.off && !t.live && t.album_id && !t.id?.startsWith?.('v:')); },
-  async start(t) {
+  pool() { return Object.values(S.tracks).filter((t) => !t.remote && !t.lazy && !t.live && t.album_id && !t.id?.startsWith?.('v:')); }, // (v38) songs on an unplugged drive count too: they stream
+  async start(t, o = {}) {
     if (!t) return;
     const a0 = S.albumById.get(t.album_id) || {};
     this.seed = { id: t.id, artist: t.artist, art: norm(t.artist), genre: norm(a0.genre), year: +a0.year || 0 };
@@ -646,13 +646,13 @@ const LibRadio = {
     const r = await api(`/api/related-artists?artist=${encodeURIComponent(t.artist)}`).catch(() => null);
     (r?.artists || []).forEach((n, i) => this.rel.set(norm(n), 1 - i / 30));
     const ids = this.pick(25);
-    if (!ids.length) return toast.err('Not enough music here for a radio yet');
+    if (!ids.length) return o.quiet ? null : toast.err('Not enough music here for a radio yet');
     this.on = true;
     const cur = P.current();
     if (cur && sameRec(cur, t)) P.enqueueSoft(ids, this.name);
     else { P.playList([t.id, ...ids], 0); P.setSoft?.(1, this.name); }
     this.mine = new Set(ids);
-    toast(`${this.name}: ${ids.length} songs, and more as it plays`);
+    if (!o.quiet) toast(`${this.name}: ${ids.length} songs, and more as it plays`);
   },
   score(c) {
     const s = this.seed, a = S.albumById.get(c.album_id) || {}, art = norm(c.artist);

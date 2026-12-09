@@ -84,6 +84,12 @@ addEventListener('keydown', (e) => {
   else if (k === 's') { P.setShuffle(!P.shuffle); toast(P.shuffle ? 'Shuffle on' : 'Shuffle off'); }
   else if (k === 'r') P.cycleRepeat();
   else if (k === 'm') $('#muteBtn').click();
+  // (v38) practice: loop start/end/none, slower/faster, the panel
+  else if (k === '[' ) Practice.setA();
+  else if (k === ']') Practice.setB();
+  else if (k === '\\') Practice.clear();
+  else if (k === '<' || k === '>') Practice.setRate(Practice.rate + (k === '>' ? 0.05 : -0.05));
+  else if (k === 'p') Practice.open($('#dock-practice') && !$('#dock-practice').hidden ? $('#dock-practice') : null);
   else if ($('#songsBody') && (e.ctrlKey || e.metaKey) && k === 'a') { e.preventDefault(); S.songs.forEach((_, i) => S.selected.add(i)); drawSongRows(true); }
 });
 

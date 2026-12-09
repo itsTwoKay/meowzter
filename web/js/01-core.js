@@ -541,6 +541,7 @@ const SMART = [
   { id: 'top', name: 'Top rated' },
   { id: 'lastplayed', name: 'Recently played' },
   { id: 'never', name: 'Never played' },
+  { id: 'rediscover', name: 'Rediscover' }, // (v38) loved once, not played in half a year
 ];
 /* The playlist lists in the sidebar (yours, Spotify's, the imported ones): each sorts its own way
    (right-click its heading), can be dragged into any order, has pinned ones on top (unaffected by
@@ -2265,6 +2266,11 @@ function sourceSongs() {
     else if (src.id === 'most') list = all.filter((t) => S.plays[t.id]).sort((a, b) => S.plays[b.id] - S.plays[a.id]).slice(0, 200);
     else if (src.id === 'top') list = all.filter((t) => (S.ratings[t.id] || 0) >= 4).sort((a, b) => S.ratings[b.id] - S.ratings[a.id] || (S.plays[b.id] || 0) - (S.plays[a.id] || 0));
     else if (src.id === 'lastplayed') list = all.filter((t) => S.last[t.id]).sort((a, b) => S.last[b.id] - S.last[a.id]).slice(0, 200);
+    else if (src.id === 'rediscover') {
+      const old = Date.now() / 1000 - 182 * 86400, last = (t) => S.last[t.id] || 0;
+      const fond = (t) => (S.ratings[t.id] || 0) * 2 + Math.log2(1 + (S.plays[t.id] || 0)) * 3 - (S.skips[t.id] || 0);
+      list = all.filter((t) => ((S.plays[t.id] || 0) >= 3 || (S.ratings[t.id] || 0) >= 4) && last(t) && last(t) < old).sort((a, b) => fond(b) - fond(a)).slice(0, 200);
+    }
     else list = all.filter((t) => !S.plays[t.id]);
   } else if (src.kind === 'nowplaying') {
     title = 'Now playing';

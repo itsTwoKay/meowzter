@@ -136,7 +136,7 @@ const P = {
     if (user && !this.counted && this.audio.currentTime > 2 && this.current()) api(`/api/skipped/${this.current().id}`, { method: 'POST' }).catch(() => {});
     if (this.sleepMode === 'track') return this.sleepNow();
     let n = this.idx + 1;
-    if (n >= this.queue.length) { if (this.repeat === 'all' || user) n = 0; else { this.pause(); this.audio.currentTime = 0; return; } }
+    if (n >= this.queue.length) { if (this.repeat === 'all' || user) n = 0; else if (Autoplay.on && !this.sleepMode && this.current()) { Autoplay.go(true); return; } else { this.pause(); this.audio.currentTime = 0; return; } }
     const curAlbum = this.current()?.album_id;
     if (this.sleepMode === 'album' && S.tracks[this.queue[n]]?.album_id !== curAlbum) return this.sleepNow();
     this.load(n, true);
@@ -938,3 +938,98 @@ const Fades = {
     if (g && !Fades.pend && !Fades.rise && !P.audio.paused && !(+LS.get('xfade', 0)) && g.gain.value < 0.05) Fades.ramp(P.audio, g.gain.value, 1, 200);
   }, 450));
 }
+
+/* (v38) The queue running out isn't the end: with Autoplay on (the default), it carries on with your
+   own music like the last song (Library radio), lined up a little before the end so it follows on
+   without a gap. Off, playing stops as before. */
+const Autoplay = {
+  busy: false, at: -1,
+  get on() { return LS.get('autoplay', true) !== false; },
+  async go(now) {
+    if (this.busy) return; this.busy = true;
+    const t = P.current(), before = P.queue.length;
+    try { if (t) await LibRadio.start(t, { quiet: true }); } finally { this.busy = false; }
+    if (now) { if (P.queue.length > before) P.load(before, true); else { P.pause(); P.audio.currentTime = 0; } }
+  },
+};
+onAudio('timeupdate', () => {
+  const el = P.audio;
+  if (!Autoplay.on || P.sleepMode || P.repeat !== 'off' || P.idx !== P.queue.length - 1 || Autoplay.at === P.idx || !isFinite(el.duration)) return;
+  if (el.duration - el.currentTime > 25) return;
+  Autoplay.at = P.idx; Autoplay.go(false);
+});
+
+/* (v38) Practice: for learning a song (on guitar, say). Slower or faster without the pitch changing
+   (50–150%), and a loop over the part you're working on: set its start and end as it plays, or drag
+   them on the seek bar. Keys: [ start, ] end, \\ no loop, Shift+, and Shift+. slower and faster, P opens it.
+   The speed stays until you change it; a loop belongs to its song. */
+const Practice = {
+  rate: +LS.get('practiceRate', 1) || 1, a: null, b: null, tid: null, raf: 0,
+  setRate(r) {
+    this.rate = clamp(Math.round(r * 20) / 20, 0.5, 1.5); LS.set('practiceRate', this.rate);
+    for (const el of P.els || [P.audio]) { el.preservesPitch = true; el.playbackRate = this.rate; }
+    this.paint();
+  },
+  here() { const t = P.current(); if (t?.id !== this.tid) { this.tid = t?.id || null; this.a = this.b = null; } },
+  setA() { this.here(); this.a = P.audio.currentTime; if (this.b != null && this.b <= this.a + 0.5) this.b = null; this.paint(); this.watch(); },
+  setB() { this.here(); const t = P.audio.currentTime; if (this.a == null) this.a = Math.max(0, t - 8); if (t > this.a + 0.5) this.b = t; this.paint(); this.watch(); if (this.b != null) P.seek(this.a); },
+  clear() { this.a = this.b = null; this.paint(); },
+  /** While a loop is set and playing: back to its start the moment the end goes by. */
+  watch() {
+    cancelAnimationFrame(this.raf);
+    const tick = () => {
+      if (this.a == null || this.b == null || P.current()?.id !== this.tid) return;
+      const el = P.audio;
+      if (!el.paused && el.currentTime >= this.b) el.currentTime = this.a;
+      this.raf = requestAnimationFrame(tick);
+    };
+    this.raf = requestAnimationFrame(tick);
+  },
+  paint() {
+    const box = $('#abLoop'), d = P.audio.duration;
+    const on = this.a != null && P.current()?.id === this.tid && isFinite(d) && d > 0;
+    if (box) {
+      box.hidden = !on;
+      if (on) { box.style.left = `${(this.a / d) * 100}%`; box.style.width = `${(((this.b ?? this.a) - this.a) / d) * 100}%`; box.classList.toggle('open', this.b == null); }
+    }
+    const b = $('#dock-practice'); if (b) { b.classList.toggle('on', this.rate !== 1 || on); b.dataset.rate = this.rate !== 1 ? Math.round(this.rate * 100) + '%' : ''; }
+    const pn = $('#practicePop'); if (pn) this.fill(pn);
+  },
+  fill(pn) {
+    const fmtT = (x) => (x == null ? '—' : fmt(x));
+    pn.querySelector('.pr-rate b').textContent = Math.round(this.rate * 100) + '%';
+    pn.querySelector('#prRange').value = this.rate;
+    pn.querySelector('.pr-loop-t').textContent = this.a == null ? 'No loop' : `${fmtT(this.a)} → ${fmtT(this.b)}`;
+  },
+  open(anchor) {
+    $('#practicePop')?.remove();
+    const pn = h('div', { class: 'practice-pop', id: 'practicePop', role: 'dialog', 'aria-label': 'Practice' });
+    pn.innerHTML = `<div class="pr-rate"><button class="icon-btn" data-pr="slower" aria-label="Slower">−</button><b></b><button class="icon-btn" data-pr="faster" aria-label="Faster">+</button></div>
+      <input type="range" id="prRange" min="0.5" max="1.5" step="0.05" aria-label="Speed">
+      <div class="pr-row"><button class="bubble small" data-pr="a">Loop start</button><button class="bubble small" data-pr="b">Loop end</button><button class="linkish" data-pr="clear">Clear</button></div>
+      <p class="pr-loop-t muted"></p><button class="linkish pr-reset" data-pr="reset">Normal speed</button>`;
+    document.body.append(pn); this.fill(pn);
+    const r = (anchor || $('#seekBar')).getBoundingClientRect();
+    const top = Math.min(r.top, $('#dock')?.getBoundingClientRect().top ?? r.top);
+    pn.style.left = `${clamp(r.left + r.width / 2 - 130, 8, innerWidth - 268)}px`; pn.style.bottom = `${innerHeight - top + 10}px`;
+    pn.addEventListener('click', (e) => {
+      const k = e.target.closest('[data-pr]')?.dataset.pr; if (!k) return;
+      ({ slower: () => this.setRate(this.rate - 0.05), faster: () => this.setRate(this.rate + 0.05), a: () => this.setA(), b: () => this.setB(), clear: () => this.clear(), reset: () => this.setRate(1) })[k]();
+    });
+    pn.querySelector('#prRange').addEventListener('input', (e) => this.setRate(+e.target.value));
+    const away = (e) => { if (!pn.contains(e.target) && !e.target.closest('#dock-practice')) { pn.classList.add('gone'); setTimeout(() => pn.remove(), 200); removeEventListener('pointerdown', away, true); } };
+    setTimeout(() => addEventListener('pointerdown', away, true), 0);
+  },
+};
+// a new song: its own loop (none), the same speed
+onAudio('loadedmetadata', () => { for (const el of P.els || [P.audio]) { el.preservesPitch = true; el.playbackRate = Practice.rate; } Practice.here(); Practice.paint(); });
+onAudio('play', () => { if (P.audio.playbackRate !== Practice.rate) P.audio.playbackRate = Practice.rate; if (Practice.b != null) Practice.watch(); });
+// dragging the loop's ends on the seek bar
+$('#abLoop')?.addEventListener('pointerdown', (e) => {
+  const end = e.target.classList.contains('ab-a') ? 'a' : e.target.classList.contains('ab-b') ? 'b' : null; if (!end) return;
+  e.preventDefault(); e.stopPropagation();
+  const bar = $('#seekBar').getBoundingClientRect(), d = P.audio.duration;
+  const mv = (ev) => { const x = clamp((ev.clientX - bar.left) / bar.width, 0, 1) * d; if (end === 'a') Practice.a = Math.min(x, (Practice.b ?? d) - 0.5); else Practice.b = Math.max(x, Practice.a + 0.5); Practice.paint(); };
+  const up = () => { removeEventListener('pointermove', mv); removeEventListener('pointerup', up); Practice.watch(); };
+  addEventListener('pointermove', mv); addEventListener('pointerup', up);
+});

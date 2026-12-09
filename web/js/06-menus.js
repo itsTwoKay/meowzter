@@ -408,6 +408,7 @@ const AppMenu = {
         { label: 'Volume down', key: '−', act: () => Vol.nudge(-0.05) },
         { label: 'Mute', key: 'M', act: () => $('#muteBtn').click() },
         { label: 'Sleep timer…', act: () => $('#sleepBtn').click() },
+        { label: 'Practice: speed and loop…', key: 'P', act: () => Practice.open() },
       ] },
       { label: 'Tools', sub: [
         { label: 'Search everywhere', act: () => SlskTab.show() },

@@ -455,6 +455,7 @@ const DockBtns = {
     { k: 'album', l: 'Go to the album', icon: 'disc', act: () => { const a = S.albumById.get(P.current()?.album_id); if (a) Stage.show(a); } },
     { k: 'downloads', l: 'Downloads', icon: 'dl', act: () => { SlskTab.show(); $('#slskPage')?.classList.remove('side-off'); } },
     { k: 'history', l: 'History', icon: 'history', act: () => Hist.toggle() },
+    { k: 'practice', l: 'Practice: speed and loop', icon: 'speed', act: (b) => Practice.open(b) },
     { k: 'vol', l: 'Volume', sel: '.dock-tools .vol-wrap', icon: 'vol' },
     { k: 'full', l: 'Full screen', sel: '#fullBtn', icon: 'full' },
   ],

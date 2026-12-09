@@ -224,6 +224,7 @@ const Settings = {
           <label class="check"><input type="checkbox" id="trimIn" ${Gapless.trim ? 'checked' : ''}> Trim the silence at the start of MP3s</label>
           <div class="set-grid" style="margin-top:10px"><span>Even out loudness</span><div class="seg">${[['off', 'Off'], ['album', 'By album'], ['track', 'By song']].map(([k, l]) => `<button data-normset="${k}" aria-pressed="${Norm.mode() === k}">${l}</button>`).join('')}</div></div>
           <label class="check" style="margin-top:10px"><input type="checkbox" id="smoothSet" ${LS.get('smoothFades', true) !== false ? 'checked' : ''}> Fade in and out when pausing and skipping</label>
+          <label class="check"><input type="checkbox" id="autoplaySet" ${Autoplay.on ? 'checked' : ''}> When the queue runs out, keep playing music like it</label>
           <div class="set-grid" style="margin-top:10px"><span>Crossfade</span><div class="xf-row"><input type="range" id="xfSet" min="0" max="12" step="1" value="${+LS.get('xfade', 0) || 0}"><output id="xfOut">${+LS.get('xfade', 0) ? `${+LS.get('xfade', 0)} s` : 'Off'}</output></div></div>
           <div class="set-grid" style="margin-top:10px"><span>Shuffle</span><div class="seg"><button data-smartset="1" aria-pressed="${SmartShuffle.on()}">Smart</button><button data-smartset="0" aria-pressed="${!SmartShuffle.on()}">Plain</button></div></div>
 </section>
@@ -301,6 +302,7 @@ const Settings = {
       if (e.target.dataset.root != null) this.roots[+e.target.dataset.root] = e.target.value;
       if (e.target.id === 'sensIn') { LS.set('scrollSens', +e.target.value); if (Crate) Crate.sens = +e.target.value; }
       if (e.target.id === 'smoothSet') LS.set('smoothFades', e.target.checked);
+      if (e.target.id === 'autoplaySet') LS.set('autoplay', e.target.checked);
       if (e.target.id === 'xfSet') { LS.set('xfade', +e.target.value); $('#xfOut', w).textContent = +e.target.value ? `${e.target.value} s` : 'Off'; }
       if (e.target.id === 'tintIn') Tint.set(e.target.checked);
       if (e.target.id === 'motionIn') { LS.set('lessMotion', e.target.checked); document.documentElement.classList.toggle('less-motion', e.target.checked); }

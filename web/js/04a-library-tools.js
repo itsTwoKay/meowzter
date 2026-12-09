@@ -272,6 +272,7 @@ const Palette = {
   w: null, items: [], sel: 0,
   actions() {
     const go = (kind, id) => () => { if (SlskTab.on) SlskTab.hide(); if (TagTab.on) TagTab.hide(); if (Stage.open) Stage.hide(); Tabs.go({ source: { kind, ...(id ? { id } : {}) }, view: 'songs' }); };
+    const go2 = go;
     return [
       ['Play / pause', 'play', () => P.toggle()], ['Next song', 'next', () => P.next(true)], ['Previous song', 'prev', () => P.prev()],
       ['Shuffle on / off', 'shuffle', () => P.setShuffle(!P.shuffle)], ['Queue', 'queue', () => Q.toggle()],
@@ -280,6 +281,7 @@ const Palette = {
       ['Your profile', 'user', () => Buddies.openProfile('me')], ['Add a friend', 'user', () => Social.addFriend()],
       [Party.hosting() ? 'End the listening party' : 'Start a listening party', 'party', () => Party.click({ currentTarget: $('#partyBtn'), target: $('#partyBtn') })],
       ['Settings', 'gear', () => Settings.open()], ['Phone remote', 'gear', () => Settings.open('remote')], ['Scrobbling', 'gear', () => Settings.open('scrobble')],
+      ['Practice: speed and loop', 'speed', () => Practice.open()], ['Library radio from this song', 'radio', () => P.current() && LibRadio.start(P.current())], ['Rediscover: old favourites', 'heart', go2('smart', 'rediscover')], ['Helper tools (yt-dlp…)', 'gear', () => Settings.open('downloads')],
       ['Light / dark', 'gear', () => Theme.toggle()], ['New tab', 'plus', () => Tabs.add()], ['Rescan the music folders', 'disc', () => api('/api/rescan', { method: 'POST' }).then(pollScan)],
     ].map(([label, ic, act]) => ({ kind: 'Action', label, ic, act }));
   },
