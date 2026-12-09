@@ -1,5 +1,17 @@
 # What's new in Meowzter
 
+**New in 0.38**
+- **Playback that keeps working when YouTube changes.** Settings → Downloads → *Helper tools* shows yt-dlp, Deno and ffmpeg with their versions and an *Update* button (yt-dlp also updates itself daily; *Daily* builds get YouTube fixes first). Meowzter also fetches its YouTube settings from GitHub every few hours, so a YouTube change can be fixed without a new release. When the quick way fails, yt-dlp now fetches the song itself and it plays as it arrives.
+- **Music on an unplugged drive plays anyway.** Those albums and songs look as they always did (covers kept) with a small file mark; press play and they stream, with a green cloud while they do.
+- **Smooth sidebar and queue.** Opening or closing them no longer lays the page out every frame: the albums glide to their new places.
+- **Rows and columns are separate.** Each counter changes only itself.
+- **No half-loaded albums.** Albums appear once their cover is ready, the first screen all at once, and covers just past the screen are fetched ahead.
+- **Dragging is Meowzter's own.** Songs and albums drag into the queue, playlists and friends without the system's drag (no more "drop the link" cover): a little fanned stack of covers follows the pointer and lands with a ripple, or flies home.
+- **Autoplay.** When the queue runs out, it keeps playing music like the last song (Settings → Playback).
+- **Practice.** Slow a song down (or speed it up) without changing its pitch, and loop the part you're learning: `[` and `]` set the loop, `<` and `>` change the speed, `P` opens the panel (or add its button to the player bar).
+- **Rediscover.** A smart list of songs you loved and haven't played in half a year.
+- **Fades** can no longer leave a song silent.
+
 **New in 0.37**
 - **Lyrics in your language.** *Translate* under the lyrics puts each line's meaning beneath it, in the language you pick (with a second one for songs already in yours). *Original only* takes it away.
 - **Library radio.** Right-click a song or an album (or the player bar's radio button): an endless mix from your own music, the artist and ones like them, never the same artist twice in a row.

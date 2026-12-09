@@ -40,6 +40,13 @@ The desktop app remembers its window size and position.
 
 ## What's in it
 
+**New in 0.38.**
+- **Helper tools**: Settings → Downloads → Helper tools lists yt-dlp, Deno and ffmpeg with their versions; *Update* gets the newest (yt-dlp updates itself daily unless you turn that off; *Daily* builds get YouTube fixes first). *Check now* fetches Meowzter's YouTube settings, which it also does by itself every few hours.
+- **Unplugged drives**: albums and songs on a drive that isn't there keep their covers and show a small file mark; they stream when played (a green cloud while they do).
+- **Practice**: `P` (or Meowzter menu → Controls → Practice) opens speed and loop. `[` loop start, `]` loop end, `\` no loop, `<` slower, `>` faster. Drag the A and B marks on the seek bar to adjust.
+- **Autoplay**: Settings → Playback → *When the queue runs out, keep playing music like it*.
+- **Rediscover**: under Smart lists.
+
 **New in 0.37.**
 - **Translate lyrics**: *Translate* under the lyrics puts each line's meaning beneath it; the language beside it picks which (and a second one for songs already in yours). *Original only* takes it away.
 - **Library radio**: right-click a song or an album → *Library radio*, or the player bar's radio button. It keeps going from your own music (that artist and ones like them), never the same artist twice in a row; playing anything else stops it.
