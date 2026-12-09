@@ -44,6 +44,10 @@ pub fn routes<S: Clone + Send + Sync + 'static>() -> Router<S> {
         .route("/api/web/yt/sync", post(yt_sync))
         .route("/api/web/status", get(status))
         .route("/api/web/tools", post(tools_now))
+        .route("/api/tools", get(tools_list))
+        .route("/api/tools/update", post(tools_update))
+        .route("/api/tools/settings", post(tools_settings))
+        .route("/api/tools/youtube", post(yt_conf_now))
 }
 
 fn bad(code: StatusCode, msg: impl ToString) -> Response {
@@ -419,39 +423,122 @@ async fn find_ahead(Json(items): Json<Vec<FindItem>>) -> Response {
    own page hands out), then the Android VR builds. An app that fails — or whose address stops working
    part-way through a song (YouTube cuts some of them off after the first few hundred kilobytes) — is
    set aside for a while and the next one is asked. yt-dlp is the last resort. */
+#[derive(Clone, serde::Serialize, Deserialize)]
 struct YtApp {
-    tag: &'static str,
-    name: &'static str,
-    id: &'static str,
-    ver: &'static str,
-    ua: &'static str,
-    os: &'static str,
-    os_ver: &'static str,
-    make: &'static str,
-    model: &'static str,
+    tag: String,
+    name: String,
+    id: String,
+    ver: String,
+    ua: String,
+    os: String,
+    os_ver: String,
+    #[serde(default)]
+    make: String,
+    #[serde(default)]
+    model: String,
+    #[serde(default)]
     sdk: Option<u32>,
-    platform: Option<&'static str>,
+    #[serde(default)]
+    platform: Option<String>,
+    #[serde(default)]
     ua_in_ctx: bool,
+    #[serde(default)]
     needs_visitor: bool,
 }
-const YT_APPS: &[YtApp] = &[
-    YtApp { tag: "visionos-0.1", name: "VISIONOS", id: "101", ver: "0.1", ua: "Mozilla/5.0 (Macintosh; Intel Mac OS X 14_6) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Safari/605.1.15", os: "VISION_OS", os_ver: "1.3", make: "Apple", model: "RealityDevice14,1", sdk: None, platform: Some("MOBILE"), ua_in_ctx: false, needs_visitor: true },
-    YtApp { tag: "visionos", name: "VISIONOS", id: "101", ver: "1.02", ua: "Mozilla/5.0 (Macintosh; Intel Mac OS X 15_7_3) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Safari/605.1.15", os: "visionOS", os_ver: "26.5.23O471", make: "Apple", model: "RealityDevice17,1", sdk: None, platform: None, ua_in_ctx: false, needs_visitor: false },
-    YtApp { tag: "vr-1.43", name: "ANDROID_VR", id: "28", ver: "1.43.32", ua: "com.google.android.apps.youtube.vr.oculus/1.43.32 (Linux; U; Android 12; en_US; Quest 3; Build/SQ3A.220605.009.A1; Cronet/107.0.5284.2)", os: "Android", os_ver: "12", make: "Oculus", model: "Quest 3", sdk: Some(32), platform: None, ua_in_ctx: true, needs_visitor: false },
-    YtApp { tag: "vr-1.61", name: "ANDROID_VR", id: "28", ver: "1.61.48", ua: "com.google.android.apps.youtube.vr.oculus/1.61.48 (Linux; U; Android 12; en_US; Quest 3; Build/SQ3A.220605.009.A1; Cronet/132.0.6808.3)", os: "Android", os_ver: "12", make: "Oculus", model: "Quest 3", sdk: Some(32), platform: None, ua_in_ctx: true, needs_visitor: false },
-    YtApp { tag: "vr-1.65", name: "ANDROID_VR", id: "28", ver: "1.65.10", ua: "com.google.android.apps.youtube.vr.oculus/1.65.10 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip", os: "Android", os_ver: "12L", make: "Oculus", model: "Quest 3", sdk: Some(32), platform: None, ua_in_ctx: true, needs_visitor: false },
-];
+#[allow(clippy::too_many_arguments)]
+fn app(tag: &str, name: &str, id: &str, ver: &str, ua: &str, os: &str, os_ver: &str, make: &str, model: &str, sdk: Option<u32>, platform: Option<&str>, ua_in_ctx: bool, needs_visitor: bool) -> YtApp {
+    YtApp { tag: tag.into(), name: name.into(), id: id.into(), ver: ver.into(), ua: ua.into(), os: os.into(), os_ver: os_ver.into(), make: make.into(), model: model.into(), sdk, platform: platform.map(String::from), ua_in_ctx, needs_visitor }
+}
+fn builtin_apps() -> Vec<YtApp> {
+    vec![
+        app("visionos-0.1", "VISIONOS", "101", "0.1", "Mozilla/5.0 (Macintosh; Intel Mac OS X 14_6) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Safari/605.1.15", "VISION_OS", "1.3", "Apple", "RealityDevice14,1", None, Some("MOBILE"), false, true),
+        app("visionos", "VISIONOS", "101", "1.02", "Mozilla/5.0 (Macintosh; Intel Mac OS X 15_7_3) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Safari/605.1.15", "visionOS", "26.5.23O471", "Apple", "RealityDevice17,1", None, None, false, false),
+        app("vr-1.43", "ANDROID_VR", "28", "1.43.32", "com.google.android.apps.youtube.vr.oculus/1.43.32 (Linux; U; Android 12; en_US; Quest 3; Build/SQ3A.220605.009.A1; Cronet/107.0.5284.2)", "Android", "12", "Oculus", "Quest 3", Some(32), None, true, false),
+        app("vr-1.61", "ANDROID_VR", "28", "1.61.48", "com.google.android.apps.youtube.vr.oculus/1.61.48 (Linux; U; Android 12; en_US; Quest 3; Build/SQ3A.220605.009.A1; Cronet/132.0.6808.3)", "Android", "12", "Oculus", "Quest 3", Some(32), None, true, false),
+        app("vr-1.65", "ANDROID_VR", "28", "1.65.10", "com.google.android.apps.youtube.vr.oculus/1.65.10 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip", "Android", "12L", "Oculus", "Quest 3", Some(32), None, true, false),
+    ]
+}
+/* (v38) How Meowzter gets songs from YouTube, kept up to date without a new release: the app profiles
+   to ask, whether yt-dlp goes first, and any extra yt-dlp options. Fetched from the project's own
+   GitHub (data/youtube.json) when Meowzter starts and every few hours, kept for the next start, and
+   replaced only by a newer copy. When YouTube changes something, fixing that file fixes everyone. */
+#[derive(Clone, serde::Serialize, Deserialize)]
+struct YtConf {
+    #[serde(default)]
+    v: u64,
+    #[serde(default)]
+    apps: Vec<YtApp>,
+    #[serde(default)]
+    ytdlp_first: bool,
+    #[serde(default)]
+    ytdlp_args: Vec<String>,
+    #[serde(default)]
+    format: String,
+    /// when this copy was fetched (0: built in)
+    #[serde(default)]
+    at: u64,
+}
+const YT_CONF_URL: &str = "https://raw.githubusercontent.com/itsTwoKay/meowzter/main/data/youtube.json";
+const YT_FORMAT: &str = "140/bestaudio[ext=m4a][protocol^=http]/bestaudio[ext=mp3][protocol^=http]/bestaudio[protocol^=http]/bestaudio";
+fn yt_conf_cell() -> &'static Mutex<YtConf> {
+    static C: OnceLock<Mutex<YtConf>> = OnceLock::new();
+    C.get_or_init(|| {
+        let saved = std::fs::read(on().dir.join("youtube.json")).ok().and_then(|b| serde_json::from_slice::<YtConf>(&b).ok());
+        Mutex::new(saved.unwrap_or(YtConf { v: 0, apps: vec![], ytdlp_first: false, ytdlp_args: vec![], format: String::new(), at: 0 }))
+    })
+}
+fn yt_conf() -> YtConf {
+    let mut c = yt_conf_cell().lock().clone();
+    if c.apps.is_empty() {
+        c.apps = builtin_apps();
+    }
+    if c.format.is_empty() {
+        c.format = YT_FORMAT.into();
+    }
+    c
+}
+/// Ask GitHub for the newest settings. Ok(true) when they changed.
+fn refresh_yt_conf() -> Result<bool> {
+    let url = std::env::var("CDSHELF_YT_CONF_URL").unwrap_or_else(|_| YT_CONF_URL.into());
+    let mut r = web_long().get(&net(&url)).header("User-Agent", "Meowzter").call()?;
+    if r.status().as_u16() != 200 {
+        return Err(anyhow!("GitHub answered {}", r.status().as_u16()));
+    }
+    let mut c: YtConf = serde_json::from_slice(&r.body_mut().with_config().limit(1 << 20).read_to_vec()?)?;
+    c.at = now();
+    let mut cur = yt_conf_cell().lock();
+    let changed = c.v > cur.v;
+    if c.v >= cur.v {
+        let _ = std::fs::write(on().dir.join("youtube.json"), serde_json::to_vec_pretty(&c)?);
+        if changed {
+            // a new list: give every app a fresh chance
+            benched().lock().clear();
+        }
+        *cur = c;
+    }
+    Ok(changed)
+}
+/// Every few hours, quietly.
+pub fn keep_yt_conf_fresh() {
+    if std::env::var("CDSHELF_NO_TOOLS").is_ok() && std::env::var("CDSHELF_YT_CONF_URL").is_err() {
+        return;
+    }
+    std::thread::spawn(|| loop {
+        let _ = refresh_yt_conf();
+        std::thread::sleep(Duration::from_secs(6 * 3600));
+    });
+}
 /// Apps set aside until this time (they failed, or their addresses stopped part-way through a song).
-fn benched() -> &'static Mutex<HashMap<&'static str, u64>> {
-    static B: OnceLock<Mutex<HashMap<&'static str, u64>>> = OnceLock::new();
+fn benched() -> &'static Mutex<HashMap<String, u64>> {
+    static B: OnceLock<Mutex<HashMap<String, u64>>> = OnceLock::new();
     B.get_or_init(Default::default)
 }
-fn bench(tag: &'static str, secs: u64) {
-    benched().lock().insert(tag, now() + secs);
+fn bench(tag: &str, secs: u64) {
+    benched().lock().insert(tag.to_string(), now() + secs);
 }
 /// Which app each song's address came from, so a cut-off can be blamed on the right one.
-fn used_app() -> &'static Mutex<HashMap<String, &'static str>> {
-    static U: OnceLock<Mutex<HashMap<String, &'static str>>> = OnceLock::new();
+fn used_app() -> &'static Mutex<HashMap<String, String>> {
+    static U: OnceLock<Mutex<HashMap<String, String>>> = OnceLock::new();
     U.get_or_init(Default::default)
 }
 fn player_agent() -> &'static ureq::Agent {
@@ -471,11 +558,15 @@ fn loud() -> &'static Mutex<HashMap<String, f64>> {
     L.get_or_init(Default::default)
 }
 fn ask_app(app: &YtApp, id: &str, visitor: &str) -> Result<(String, String, u64)> {
-    let mut client = json!({ "clientName": app.name, "clientVersion": app.ver, "osName": app.os, "osVersion": app.os_ver, "deviceMake": app.make, "deviceModel": app.model, "hl": "en", "gl": "US" });
+    let mut client = json!({ "clientName": app.name, "clientVersion": app.ver, "osName": app.os, "osVersion": app.os_ver, "hl": "en", "gl": "US" });
+    if !app.make.is_empty() {
+        client["deviceMake"] = json!(app.make);
+        client["deviceModel"] = json!(app.model);
+    }
     if let Some(sdk) = app.sdk {
         client["androidSdkVersion"] = json!(sdk);
     }
-    if let Some(p) = app.platform {
+    if let Some(p) = &app.platform {
         client["platform"] = json!(p);
     }
     if app.ua_in_ctx {
@@ -487,11 +578,11 @@ fn ask_app(app: &YtApp, id: &str, visitor: &str) -> Result<(String, String, u64)
     let body = json!({ "context": { "client": client, "user": {} }, "videoId": id, "contentCheckOk": true, "racyCheckOk": true });
     let mut req = player_agent()
         .post(&net("https://music.youtube.com/youtubei/v1/player?prettyPrint=false"))
-        .header("User-Agent", app.ua)
+        .header("User-Agent", &app.ua)
         .header("Content-Type", "application/json")
         .header("X-Goog-Api-Format-Version", "1")
-        .header("X-YouTube-Client-Name", app.id)
-        .header("X-YouTube-Client-Version", app.ver)
+        .header("X-YouTube-Client-Name", &app.id)
+        .header("X-YouTube-Client-Version", &app.ver)
         .header("Origin", "https://music.youtube.com")
         .header("X-Origin", "https://music.youtube.com")
         .header("Referer", "https://music.youtube.com/");
@@ -517,14 +608,15 @@ fn ask_app(app: &YtApp, id: &str, visitor: &str) -> Result<(String, String, u64)
     let size = f["contentLength"].as_str().and_then(|s| s.parse().ok()).unwrap_or(0);
     Ok((f["url"].as_str().unwrap_or_default().to_string(), "audio/mp4".into(), size))
 }
-/// A song's audio address, from the first app that hands one over. Returns the app's user agent too
+/// A song's audio address, from the first app that hands one over and whose address really gives
+/// the first bytes (some hand over addresses YouTube then refuses). Returns that app's user agent too
 /// (the audio has to be fetched as that app).
-fn yt_direct(key: &str, id: &str) -> Result<(String, String, u64, &'static str)> {
+fn yt_direct(key: &str, id: &str) -> Result<(String, String, u64, String)> {
     let visitor = imports::ytm_client().1;
     let mut last = anyhow!("YouTube wouldn't play it");
     let t = now();
     let bad = benched().lock().clone();
-    let apps: Vec<&YtApp> = YT_APPS.iter().filter(|a| bad.get(a.tag).is_none_or(|u| *u <= t)).collect();
+    let apps: Vec<YtApp> = yt_conf().apps.into_iter().filter(|a| bad.get(&a.tag).is_none_or(|u| *u <= t)).collect();
     // every app set aside: yt-dlp's turn (it knows tricks these don't)
     if apps.is_empty() {
         return Err(anyhow!("YouTube's apps aren't handing over this song right now"));
@@ -533,15 +625,32 @@ fn yt_direct(key: &str, id: &str) -> Result<(String, String, u64, &'static str)>
         if app.needs_visitor && visitor.is_empty() {
             continue;
         }
-        match ask_app(app, id, &visitor) {
+        match ask_app(&app, id, &visitor) {
             Ok((u, m, s)) => {
-                used_app().lock().insert(key.to_string(), app.tag);
+                // refused outright (not just a hiccup): this app's addresses don't work now
+                let mut refused = false;
+                for i in 0..3 {
+                    match get_range(&u, &app.ua, 0, 1023) {
+                        Ok(_) => break,
+                        Err(e) if e.to_string() == "expired" => {
+                            refused = true;
+                            break;
+                        }
+                        Err(_) => std::thread::sleep(Duration::from_millis(150 * (i + 1))),
+                    }
+                }
+                if refused {
+                    bench(&app.tag, 1800);
+                    last = anyhow!("YouTube refused the audio it pointed to");
+                    continue;
+                }
+                used_app().lock().insert(key.to_string(), app.tag.clone());
                 return Ok((u, m, s, app.ua));
             }
             Err(e) => {
                 // "won't play it" is about this song; anything else is about the app
                 if !e.to_string().contains("won't play") {
-                    bench(app.tag, 600);
+                    bench(&app.tag, 600);
                 }
                 last = e;
             }
@@ -549,22 +658,14 @@ fn yt_direct(key: &str, id: &str) -> Result<(String, String, u64, &'static str)>
     }
     Err(last)
 }
-/// yt-dlp knows every trick: slower to start (a second or two), used when the quick way fails.
-fn ytdl_direct(page: &str) -> Result<(String, String, u64)> {
-    let exe = ytdl_exe().ok_or_else(|| anyhow!("yt-dlp isn't ready yet"))?;
-    let mut c = Command::new(exe);
-    c.arg(page).args(["--no-warnings", "--no-playlist", "-f", "140/bestaudio[ext=m4a][protocol^=http]/bestaudio[ext=mp3][protocol^=http]/bestaudio[protocol^=http]", "--print", "%(ext)s\t%(filesize,filesize_approx|0)s\t%(url)s"]);
-    c.stdout(Stdio::piped()).stderr(Stdio::piped());
-    hide(&mut c);
-    let o = c.output()?;
-    let line = String::from_utf8_lossy(&o.stdout).lines().last().unwrap_or("").to_string();
-    let mut p = line.splitn(3, '\t');
-    let (ext, size, url) = (p.next().unwrap_or(""), p.next().unwrap_or("0"), p.next().unwrap_or(""));
-    if !url.starts_with("http") {
-        let e = String::from_utf8_lossy(&o.stderr).lines().find(|l| l.contains("ERROR")).unwrap_or("yt-dlp couldn't get it").replace("ERROR: ", "");
-        return Err(anyhow!(e));
+/// yt-dlp's options for a JavaScript runtime: YouTube needs one now (Deno, fetched with the other tools).
+pub fn js_runtime_args() -> Vec<String> {
+    let d = tools_dir().join(if cfg!(windows) { "deno.exe" } else { "deno" });
+    if d.is_file() {
+        vec!["--js-runtimes".into(), format!("deno:{}", d.display())]
+    } else {
+        vec![]
     }
-    Ok((url.to_string(), mime_of(ext).into(), size.parse::<f64>().unwrap_or(0.0) as u64))
 }
 fn mime_of(ext: &str) -> &'static str {
     match ext {
@@ -1011,30 +1112,39 @@ fn open(src: &str, id: &str, page: &str) -> Result<(String, Entry)> {
             }
         }
     }
+    // (v38) the quick way (straight from the service) first; when that fails, yt-dlp fetches the song
+    // itself, as it knows how (sending it on as it arrives). Mid-song, only the quick way is asked again.
     let resolve = {
         let (src, id, page) = (src.to_string(), id.to_string(), page.to_string());
         let key = key.clone();
-        move || -> Result<(String, String, u64, &'static str)> {
-            let ua = |r: Result<(String, String, u64)>| r.map(|(u, m, s)| (u, m, s, UA));
+        move || -> Result<(String, String, u64, String)> {
+            let ua = |r: Result<(String, String, u64)>| r.map(|(u, m, s)| (u, m, s, UA.to_string()));
             match src.as_str() {
-                "ytm" => yt_direct(&key, &id).or_else(|e| ua(ytdl_direct(&format!("https://music.youtube.com/watch?v={id}"))).map_err(|_| e)),
-                "sc" => ua(sc_direct(&id, &page).or_else(|_| ytdl_direct(&page))),
-                "bc" => ua(bc_direct(&page).or_else(|_| ytdl_direct(&page))),
-                _ => ua(ytdl_direct(&page)),
+                "ytm" if yt_conf().ytdlp_first && ytdl_exe().is_some() => Err(anyhow!("yt-dlp goes first")),
+                "ytm" => yt_direct(&key, &id),
+                "sc" => ua(sc_direct(&id, &page)),
+                "bc" => ua(bc_direct(&page)),
+                _ => Err(anyhow!("No quick way for this one")),
             }
         }
     };
-    let (url, mime, size0, ua) = resolve()?;
+    let (url, mime, size0, ua) = match resolve() {
+        Ok(x) => x,
+        Err(e) => {
+            let page = if src == "ytm" { format!("https://music.youtube.com/watch?v={id}") } else { page.to_string() };
+            return ytdl_open(&key, &page).map_err(|e2| if ["ytm", "sc", "bc"].contains(&src) { anyhow!("{e} (and yt-dlp: {e2})") } else { e2 });
+        }
+    };
     let ext = ext_of(&mime);
     let done = cache_dir().join(format!("{key}.{ext}"));
     let part = cache_dir().join(format!("{key}.{ext}.part"));
     // the size: from the service's own listing, or by asking for the first byte
-    let size = if size0 > 0 { size0 } else { probe_size(&url, ua).unwrap_or(0) };
+    let size = if size0 > 0 { size0 } else { probe_size(&url, &ua).unwrap_or(0) };
     let e = Entry { part: part.clone(), done: done.clone(), size, mime: mime.clone(), finished: false, failed: String::new(), used: now(), have: 0 };
     entries().lock().insert(key.clone(), e.clone());
     let k = key.clone();
     std::thread::spawn(move || {
-        let r = if size > 0 { fetch_chunked(&k, url, ua, size, &part, resolve) } else { fetch_whole(&k, &url, ua, &part) };
+        let r = if size > 0 { fetch_chunked(&k, url, ua, size, &part, resolve) } else { fetch_whole(&k, &url, &ua, &part) };
         let mut l = entries().lock();
         let Some(e) = l.get_mut(&k) else { return };
         match r {
@@ -1055,6 +1165,112 @@ fn open(src: &str, id: &str, page: &str) -> Result<(String, Entry)> {
     });
     std::thread::spawn(trim_cache);
     Ok((key, e))
+}
+/// yt-dlp fetches the song itself into the cache, start first, and it's sent on as it arrives. The
+/// size comes from yt-dlp before it starts (or isn't known, and the player waits for the whole song).
+fn ytdl_open(key: &str, page: &str) -> Result<(String, Entry)> {
+    use std::io::BufRead;
+    let exe = ytdl_exe().ok_or_else(|| anyhow!("yt-dlp isn't ready yet"))?;
+    let conf = yt_conf();
+    let base = cache_dir().join(format!("{key}.dl"));
+    for ext in ["m4a", "mp3", "webm", "ogg", "opus", "mp4"] {
+        let _ = std::fs::remove_file(cache_dir().join(format!("{key}.dl.{ext}")));
+    }
+    let mut c = Command::new(exe);
+    c.arg(page)
+        .args(["--no-warnings", "--no-playlist", "--no-part", "--no-continue", "--no-mtime", "--no-progress", "--fixup", "never", "--no-cache-dir", "-f", &conf.format, "--no-simulate", "--print", "before_dl:%(ext)s\t%(filesize|0)s", "-o"])
+        .arg(format!("{}.%(ext)s", base.display()))
+        .args(js_runtime_args())
+        .args(&conf.ytdlp_args);
+    c.stdout(Stdio::piped()).stderr(Stdio::piped()).stdin(Stdio::null());
+    hide(&mut c);
+    let mut child = c.spawn()?;
+    let out = child.stdout.take().ok_or_else(|| anyhow!("yt-dlp didn't start"))?;
+    let err = child.stderr.take().ok_or_else(|| anyhow!("yt-dlp didn't start"))?;
+    let (tx, rx) = std::sync::mpsc::channel::<String>();
+    std::thread::spawn(move || {
+        for l in std::io::BufReader::new(out).lines().map_while(Result::ok) {
+            if tx.send(l).is_err() {
+                break;
+            }
+        }
+    });
+    let errs = std::sync::Arc::new(Mutex::new(String::new()));
+    {
+        let errs = errs.clone();
+        std::thread::spawn(move || {
+            for l in std::io::BufReader::new(err).lines().map_while(Result::ok) {
+                if l.contains("ERROR") {
+                    *errs.lock() = l.replace("ERROR: ", "");
+                }
+            }
+        });
+    }
+    let first = loop {
+        match rx.recv_timeout(Duration::from_secs(45)) {
+            Ok(l) if l.contains('\t') => break Some(l),
+            Ok(_) => continue,
+            Err(_) => break None,
+        }
+    };
+    let Some(line) = first else {
+        let _ = child.kill();
+        let _ = child.wait();
+        std::thread::sleep(Duration::from_millis(100));
+        let e = errs.lock().clone();
+        return Err(anyhow!(if e.is_empty() { "yt-dlp couldn't get it".to_string() } else { e }));
+    };
+    let mut p = line.splitn(2, '\t');
+    let ext = p.next().unwrap_or("m4a").trim().to_string();
+    let size = p.next().unwrap_or("0").trim().parse::<f64>().unwrap_or(0.0) as u64;
+    let part = cache_dir().join(format!("{key}.dl.{ext}"));
+    let done = cache_dir().join(format!("{key}.{ext}"));
+    let e = Entry { part: part.clone(), done: done.clone(), size, mime: mime_of(&ext).into(), finished: false, failed: String::new(), used: now(), have: 0 };
+    entries().lock().insert(key.to_string(), e.clone());
+    let k = key.to_string();
+    std::thread::spawn(move || {
+        let ok = loop {
+            match child.try_wait() {
+                Ok(Some(st)) => break st.success(),
+                Ok(None) => {
+                    let len = std::fs::metadata(&part).map(|m| m.len()).unwrap_or(0);
+                    let mut l = entries().lock();
+                    match l.get_mut(&k) {
+                        Some(e) => e.have = if size > 0 { len.min(size) } else { 0 },
+                        None => {
+                            drop(l);
+                            let _ = child.kill();
+                            let _ = child.wait();
+                            let _ = std::fs::remove_file(&part);
+                            return;
+                        }
+                    }
+                    drop(l);
+                    std::thread::sleep(Duration::from_millis(120));
+                }
+                Err(_) => break false,
+            }
+        };
+        let len = std::fs::metadata(&part).map(|m| m.len()).unwrap_or(0);
+        let fine = ok && len > 0 && std::fs::rename(&part, &done).is_ok();
+        let mut l = entries().lock();
+        if let Some(e) = l.get_mut(&k) {
+            if fine {
+                e.finished = true;
+                e.size = len;
+                e.have = len;
+                e.part = done.clone();
+            } else {
+                let er = errs.lock().clone();
+                e.failed = if er.is_empty() { "yt-dlp stopped".into() } else { er };
+            }
+        }
+        if !fine {
+            let _ = std::fs::remove_file(&part);
+        }
+    });
+    std::thread::spawn(trim_cache);
+    Ok((key.to_string(), e))
 }
 fn chunk_agent() -> &'static ureq::Agent {
     static A: OnceLock<ureq::Agent> = OnceLock::new();
@@ -1095,7 +1311,7 @@ fn get_range(url: &str, ua: &str, a: u64, b: u64) -> Result<Vec<u8>> {
 /* The song fetched in pieces, several at once, start first: playing can begin after the first
    ~300 KB, a dropped connection only costs one piece (asked again), and services that slow down
    or cut off one long download don't get the chance. The player reads only the unbroken start. */
-fn fetch_chunked(key: &str, url: String, ua: &'static str, size: u64, part: &PathBuf, resolve: impl Fn() -> Result<(String, String, u64, &'static str)> + Send + Sync) -> Result<u64> {
+fn fetch_chunked(key: &str, url: String, ua: String, size: u64, part: &PathBuf, resolve: impl Fn() -> Result<(String, String, u64, String)> + Send + Sync) -> Result<u64> {
     let f = std::fs::OpenOptions::new().create(true).write(true).truncate(true).open(part)?;
     f.set_len(size)?;
     // pieces: a small first one (quick start), then bigger
@@ -1125,15 +1341,15 @@ fn fetch_chunked(key: &str, url: String, ua: &'static str, size: u64, part: &Pat
                 let mut tries = 0;
                 let bytes = loop {
                     let (u, ua) = url.lock().clone();
-                    match get_range(&u, ua, a, b) {
+                    match get_range(&u, &ua, a, b) {
                         Ok(v) if v.len() as u64 == b - a + 1 => break Some(v),
                         Ok(_) | Err(_) if tries >= 6 => break None,
                         Err(e) if e.to_string() == "expired" => {
                             // this app's addresses stop working part-way: set it aside, ask the next
                             let stale = url.lock().0 == u;
                             if stale {
-                                if let Some(tag) = used_app().lock().get(key).copied() {
-                                    bench(tag, 1800);
+                                if let Some(tag) = used_app().lock().get(key).cloned() {
+                                    bench(&tag, 1800);
                                 }
                                 match resolve() {
                                     // the same file from another app: carry on where we are
@@ -1603,7 +1819,7 @@ async fn sc_sync(Json(r): Json<ScSync>) -> Response {
 fn yt_flat(url: &str, browser: &str) -> Result<Value> {
     let exe = ytdl_exe().ok_or_else(|| anyhow!("yt-dlp isn't ready yet — try again in a minute"))?;
     let mut c = Command::new(exe);
-    c.arg(url).args(["--flat-playlist", "-J", "--no-warnings"]);
+    c.arg(url).args(["--flat-playlist", "-J", "--no-warnings"]).args(js_runtime_args()).args(&yt_conf().ytdlp_args);
     if !browser.is_empty() {
         c.args(["--cookies-from-browser", browser]);
     }
@@ -1768,12 +1984,18 @@ pub fn ensure_tools() {
             // keep it current (YouTube changes often); quietly, at most once a day
             let stamp = dir.join("yt-dlp.updated");
             let old = std::fs::metadata(&stamp).and_then(|m| m.modified()).map(|t| t.elapsed().unwrap_or_default() > Duration::from_secs(86_400)).unwrap_or(true);
-            if old && exe.starts_with(&dir) {
-                let mut c = Command::new(&exe);
-                c.args(["-U", "--no-warnings"]).stdout(Stdio::null()).stderr(Stdio::null());
-                hide(&mut c);
-                let _ = c.status();
+            if old && exe.starts_with(&dir) && tool_prefs().auto {
+                if tool_latest("ytdlp").is_some_and(|l| tool_version("ytdlp").is_none_or(|v| v != l)) {
+                    let _ = update_tool("ytdlp");
+                }
                 let _ = std::fs::write(&stamp, b"");
+            }
+        }
+        // (v38) YouTube needs a JavaScript runtime for yt-dlp now: Deno, fetched the same way
+        if ytdl_exe().is_some() && !deno_path().is_file() {
+            tools().lock().busy = "Deno".into();
+            if let Err(e) = update_tool("deno") {
+                err = if err.is_empty() { format!("Deno: {e}") } else { format!("{err} · Deno: {e}") };
             }
         }
         if !has_ffmpeg() {
@@ -1786,6 +2008,242 @@ pub fn ensure_tools() {
         t.busy.clear();
         t.error = err;
     });
+}
+// ---------------------------------------------------------------- (v38) the helper tools, from Settings
+/* yt-dlp (YouTube and hundreds of other sites), Deno (which yt-dlp needs to read YouTube's player now)
+   and ffmpeg (converting). Each shows its version and the newest one, and updates with a click — or
+   by itself (yt-dlp daily) — so when YouTube changes something it's fixed without a new Meowzter. */
+#[derive(Clone, serde::Serialize, Deserialize)]
+struct ToolPrefs {
+    /// "stable" or "nightly" (yt-dlp's daily builds: fixes for YouTube land there first)
+    #[serde(default = "stable")]
+    channel: String,
+    #[serde(default = "yes")]
+    auto: bool,
+}
+fn stable() -> String {
+    "stable".into()
+}
+fn tool_prefs() -> ToolPrefs {
+    std::fs::read(tools_dir().join("settings.json")).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or(ToolPrefs { channel: stable(), auto: true })
+}
+fn deno_path() -> PathBuf {
+    tools_dir().join(if cfg!(windows) { "deno.exe" } else { "deno" })
+}
+fn ffmpeg_path() -> PathBuf {
+    let mine = tools_dir().join(if cfg!(windows) { "ffmpeg.exe" } else { "ffmpeg" });
+    if mine.is_file() {
+        mine
+    } else {
+        PathBuf::from(if cfg!(windows) { "ffmpeg.exe" } else { "ffmpeg" })
+    }
+}
+#[derive(Default, Clone, serde::Serialize)]
+struct ToolJob {
+    busy: bool,
+    error: String,
+    done: u64,
+    total: u64,
+    ok_at: u64,
+}
+fn tool_jobs() -> &'static Mutex<HashMap<String, ToolJob>> {
+    static J: OnceLock<Mutex<HashMap<String, ToolJob>>> = OnceLock::new();
+    J.get_or_init(Default::default)
+}
+fn run_version(exe: &std::path::Path, arg: &str) -> Option<String> {
+    let mut c = Command::new(exe);
+    c.arg(arg).stdout(Stdio::piped()).stderr(Stdio::null()).stdin(Stdio::null());
+    hide(&mut c);
+    let o = c.output().ok()?;
+    let first = String::from_utf8_lossy(&o.stdout).lines().next()?.trim().to_string();
+    (!first.is_empty()).then_some(first)
+}
+/// The version a tool says it is (just the number).
+fn tool_version(id: &str) -> Option<String> {
+    match id {
+        "ytdlp" => run_version(&ytdl_exe()?, "--version"),
+        "deno" => {
+            let p = deno_path();
+            let exe = if p.is_file() { p } else { PathBuf::from("deno") };
+            run_version(&exe, "--version").map(|l| l.split_whitespace().nth(1).unwrap_or(&l).to_string())
+        }
+        "ffmpeg" => run_version(&ffmpeg_path(), "-version").map(|l| l.trim_start_matches("ffmpeg version ").split_whitespace().next().unwrap_or("").to_string()),
+        _ => None,
+    }
+}
+/// The newest release (asked of GitHub at most once an hour).
+fn tool_latest(id: &str) -> Option<String> {
+    static C: OnceLock<Mutex<HashMap<String, (u64, String)>>> = OnceLock::new();
+    let repo = match id {
+        "ytdlp" if tool_prefs().channel == "nightly" => "yt-dlp/yt-dlp-nightly-builds",
+        "ytdlp" => "yt-dlp/yt-dlp",
+        "deno" => "denoland/deno",
+        _ => return None,
+    };
+    let cache = C.get_or_init(Default::default);
+    if let Some((at, v)) = cache.lock().get(repo) {
+        if now() < at + 3600 {
+            return Some(v.clone());
+        }
+    }
+    let v: Value = web_long().get(&net(&format!("https://api.github.com/repos/{repo}/releases/latest"))).header("User-Agent", "Meowzter").header("Accept", "application/vnd.github+json").call().ok()?.body_mut().read_json().ok()?;
+    let tag = v["tag_name"].as_str()?.trim_start_matches('v').to_string();
+    cache.lock().insert(repo.into(), (now(), tag.clone()));
+    Some(tag)
+}
+/// Download into a file, counting for the progress ring.
+fn fetch_counted(id: &str, url: &str, to: &std::path::Path) -> Result<()> {
+    let mut resp = web_long().get(&net(url)).header("User-Agent", "Meowzter").call()?;
+    if resp.status().as_u16() != 200 {
+        return Err(anyhow!("{} answered {}", url.split('/').nth(2).unwrap_or(""), resp.status()));
+    }
+    let total = resp.headers().get("content-length").and_then(|v| v.to_str().ok()).and_then(|s| s.parse().ok()).unwrap_or(0);
+    if let Some(j) = tool_jobs().lock().get_mut(id) {
+        j.total = total;
+        j.done = 0;
+    }
+    let mut out = std::fs::File::create(to)?;
+    let mut body = resp.body_mut().with_config().limit(900 * 1024 * 1024).reader();
+    let mut buf = vec![0u8; 256 * 1024];
+    loop {
+        let n = body.read(&mut buf)?;
+        if n == 0 {
+            break;
+        }
+        out.write_all(&buf[..n])?;
+        if let Some(j) = tool_jobs().lock().get_mut(id) {
+            j.done += n as u64;
+        }
+    }
+    Ok(())
+}
+/// Put a new copy in place of the old: beside it first, then swapped (a running copy can't be
+/// overwritten on Windows; it's moved aside instead).
+fn swap_in(new: &std::path::Path, to: &std::path::Path) -> Result<()> {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = std::fs::set_permissions(new, std::fs::Permissions::from_mode(0o755));
+    }
+    if to.exists() && std::fs::remove_file(to).is_err() {
+        let old = to.with_extension("old");
+        let _ = std::fs::remove_file(&old);
+        std::fs::rename(to, &old).map_err(|_| anyhow!("It's in use right now; try again in a moment"))?;
+    }
+    std::fs::rename(new, to)?;
+    Ok(())
+}
+/// Get the newest copy of a tool (blocking).
+fn update_tool(id: &str) -> Result<()> {
+    let dir = tools_dir();
+    std::fs::create_dir_all(&dir)?;
+    {
+        let mut j = tool_jobs().lock();
+        let e = j.entry(id.to_string()).or_default();
+        if e.busy {
+            return Ok(());
+        }
+        *e = ToolJob { busy: true, ..Default::default() };
+    }
+    let r = (|| -> Result<()> {
+        match id {
+            "ytdlp" => {
+                let file = if cfg!(windows) { "yt-dlp.exe" } else if cfg!(target_os = "macos") { "yt-dlp_macos" } else if cfg!(target_arch = "aarch64") { "yt-dlp_linux_aarch64" } else { "yt-dlp_linux" };
+                let repo = if tool_prefs().channel == "nightly" { "yt-dlp/yt-dlp-nightly-builds" } else { "yt-dlp/yt-dlp" };
+                let exe = dir.join(if cfg!(windows) { "yt-dlp.exe" } else { "yt-dlp" });
+                let new = dir.join("yt-dlp.new");
+                fetch_counted(id, &format!("https://github.com/{repo}/releases/latest/download/{file}"), &new)?;
+                swap_in(&new, &exe)?;
+                let _ = std::fs::write(dir.join("yt-dlp.updated"), b"");
+            }
+            "deno" => {
+                let target = if cfg!(windows) {
+                    "x86_64-pc-windows-msvc"
+                } else if cfg!(target_os = "macos") {
+                    if cfg!(target_arch = "aarch64") { "aarch64-apple-darwin" } else { "x86_64-apple-darwin" }
+                } else if cfg!(target_arch = "aarch64") {
+                    "aarch64-unknown-linux-gnu"
+                } else {
+                    "x86_64-unknown-linux-gnu"
+                };
+                let zipf = dir.join("deno.zip");
+                fetch_counted(id, &format!("https://github.com/denoland/deno/releases/latest/download/deno-{target}.zip"), &zipf)?;
+                let name = if cfg!(windows) { "deno.exe" } else { "deno" };
+                let new = dir.join("deno.new");
+                {
+                    let mut z = zip::ZipArchive::new(std::fs::File::open(&zipf)?)?;
+                    let mut e = z.by_name(name)?;
+                    let mut out = std::fs::File::create(&new)?;
+                    std::io::copy(&mut e, &mut out)?;
+                }
+                let _ = std::fs::remove_file(&zipf);
+                swap_in(&new, &deno_path())?;
+            }
+            "ffmpeg" => fetch_ffmpeg(&dir)?,
+            _ => return Err(anyhow!("No such tool")),
+        }
+        Ok(())
+    })();
+    let mut j = tool_jobs().lock();
+    let e = j.entry(id.to_string()).or_default();
+    e.busy = false;
+    match &r {
+        Ok(()) => {
+            e.error.clear();
+            e.ok_at = now();
+        }
+        Err(er) => e.error = er.to_string(),
+    }
+    r
+}
+async fn tools_list() -> Json<Value> {
+    let v = tokio::task::spawn_blocking(|| {
+        let jobs = tool_jobs().lock().clone();
+        let one = |id: &str, name: &str, what: &str| {
+            let have = tool_version(id);
+            let latest = if id == "ffmpeg" { None } else { tool_latest(id) };
+            let job = jobs.get(id).cloned().unwrap_or_default();
+            json!({ "id": id, "name": name, "what": what, "version": have, "latest": latest, "current": have.is_some() && (latest.is_none() || latest == have), "busy": job.busy, "done": job.done, "total": job.total, "error": job.error })
+        };
+        let c = yt_conf();
+        json!({
+            "tools": [
+                one("ytdlp", "yt-dlp", "Plays and downloads songs from YouTube and other sites"),
+                one("deno", "Deno", "Lets yt-dlp read YouTube's player"),
+                one("ffmpeg", "ffmpeg", "Converts audio"),
+            ],
+            "prefs": tool_prefs(),
+            "youtube": { "v": c.v, "at": c.at, "ytdlp_first": c.ytdlp_first, "apps": c.apps.len() },
+        })
+    })
+    .await
+    .unwrap_or_else(|_| json!({ "tools": [] }));
+    Json(v)
+}
+#[derive(Deserialize)]
+struct ToolReq {
+    id: String,
+}
+async fn tools_update(Json(r): Json<ToolReq>) -> Json<Value> {
+    let ids: Vec<String> = if r.id == "all" { vec!["ytdlp".into(), "deno".into()] } else { vec![r.id] };
+    std::thread::spawn(move || {
+        for id in ids {
+            let _ = update_tool(&id);
+        }
+    });
+    Json(json!({ "ok": true }))
+}
+async fn tools_settings(Json(p): Json<ToolPrefs>) -> Json<Value> {
+    let _ = std::fs::create_dir_all(tools_dir());
+    let _ = std::fs::write(tools_dir().join("settings.json"), serde_json::to_vec(&p).unwrap_or_default());
+    Json(json!({ "ok": true }))
+}
+async fn yt_conf_now() -> Response {
+    match tokio::task::spawn_blocking(refresh_yt_conf).await {
+        Ok(Ok(changed)) => Json(json!({ "ok": true, "changed": changed, "v": yt_conf().v })).into_response(),
+        Ok(Err(e)) => bad(StatusCode::BAD_GATEWAY, e),
+        Err(e) => bad(StatusCode::INTERNAL_SERVER_ERROR, e),
+    }
 }
 /// ffmpeg's static builds: BtbN's for Windows and Linux, evermeet's for macOS. Only ffmpeg and
 /// ffprobe are kept.

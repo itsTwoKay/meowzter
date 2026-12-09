@@ -926,7 +926,7 @@ const Fades = {
   };
   P.play = function () {
     const fading = !!Fades.pend; clearTimeout(Fades.pend); Fades.pend = 0;
-    if (Fades.on && P.ctx) { const el = this.audio; if (!el.paused && fading) { Fades.ramp(el, 0.3, 1, 220); return; } P.gainTo(el, 0); play0(); setTimeout(() => P.ctx && Fades.ramp(el, 0, 1, 260), 30); return; }
+    if (Fades.ok()) { const el = this.audio; if (!el.paused && fading) { Fades.ramp(el, 0.3, 1, 220); return; } P.gainTo(el, 0); play0(); setTimeout(() => P.ctx && Fades.ramp(el, 0, 1, 260), 30); return; }
     play0();
   };
   const dip = (go) => {
@@ -939,4 +939,10 @@ const Fades = {
   onAudio('playing', () => { if (!Fades.rise) return; Fades.rise = false; if (P.ctx) Fades.ramp(P.audio, 0, 1, 260); });
   // a safety net: never leave a song silent if it didn't start
   onAudio('pause', () => { if (Fades.rise && P.ctx) { Fades.rise = false; P.gainTo(P.audio, 1); } });
+  // (v38) …or if a song failed (a missing file) in the middle of a fade, or the sound was asleep
+  onAudio('error', () => { Fades.rise = false; clearTimeout(Fades.pend); Fades.pend = 0; if (P.ctx) P.gainTo(P.audio, 1); });
+  onAudio('playing', () => setTimeout(() => {
+    const g = P.gains?.get(P.audio);
+    if (g && !Fades.pend && !Fades.rise && !P.audio.paused && !(+LS.get('xfade', 0)) && g.gain.value < 0.05) Fades.ramp(P.audio, g.gain.value, 1, 200);
+  }, 450));
 }

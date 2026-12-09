@@ -3499,3 +3499,10 @@ html.phone.has-banner .topbar { margin-top: 36px; }
 @keyframes here-pulse { to { box-shadow: 0 0 0 7px transparent; } }
 .art-row.fresh { animation: row-fresh 2.4s ease-out; }
 @keyframes row-fresh { from { background: color-mix(in srgb, var(--accent, #ff6fae) 28%, transparent); } to { background: transparent; } }
+/* (v38) helper tools */
+.tool-list { display: grid; gap: 10px; margin: 6px 0 12px; }
+.tool-row { display: grid; grid-template-columns: 1fr auto; gap: 12px; align-items: center; }
+.tool-row > span:first-child { display: grid; gap: 1px; }
+.tool-row small { font-size: 12px; color: var(--text-2); }
+.tool-row small.err { color: var(--red, #ff6b6b); }
+.tool-st { display: flex; align-items: center; gap: 8px; }

@@ -1,6 +1,37 @@
 // =====================================================================
 // SETTINGS → DOWNLOADS: VPN, torrent sources, your torrent app, yt-dlp, folders
 // =====================================================================
+/* (v38) yt-dlp, Deno and ffmpeg: their versions, the newest, and Update (or by themselves, daily).
+   Also the YouTube settings Meowzter fetches from GitHub, so YouTube's changes are fixed without a
+   new Meowzter. */
+const Tools = {
+  async draw() {
+    const box = $('#toolsBox'); if (!box) return;
+    const d = await api('/api/tools').catch(() => null); if (!d || !$('#toolsBox')) return;
+    const ago = (t) => { if (!t) return 'built in'; const s = Date.now() / 1000 - t; return s < 120 ? 'just now' : s < 7200 ? `${Math.round(s / 60)} min ago` : s < 172800 ? `${Math.round(s / 3600)} h ago` : `${Math.round(s / 86400)} days ago`; };
+    box.innerHTML = `<div class="tool-list">${d.tools.map((t) => {
+      const pct = t.busy && t.total ? Math.round((t.done / t.total) * 100) : 0;
+      const state = t.busy ? `<span class="dl-ring busy" style="--p:${pct}"></span><span class="muted">${t.total ? pct + '%' : 'Getting it…'}</span>`
+        : !t.version ? `<button class="bubble small pink" data-tool="${t.id}">Get it</button>`
+        : t.current || !t.latest ? `<span class="muted">${t.latest ? 'Newest' : ''}</span><button class="linkish" data-tool="${t.id}">${t.id === 'ffmpeg' ? 'Get again' : 'Reinstall'}</button>`
+        : `<button class="bubble small pink" data-tool="${t.id}">Update to ${esc(t.latest)}</button>`;
+      return `<div class="tool-row"><span><b>${esc(t.name)}</b> <small class="muted">${t.version ? esc(t.version) : 'not here'}</small><small>${esc(t.what)}</small>${t.error ? `<small class="err">${esc(t.error)}</small>` : ''}</span><span class="tool-st">${state}</span></div>`;
+    }).join('')}</div>
+      <div class="set-grid"><span>yt-dlp builds</span><div class="seg" data-toolch>${[['stable', 'Stable'], ['nightly', 'Daily']].map(([k, l]) => `<button data-v="${k}" aria-pressed="${d.prefs.channel === k}">${l}</button>`).join('')}</div></div>
+      <label class="check"><input type="checkbox" id="toolAuto" ${d.prefs.auto ? 'checked' : ''}> Keep them up to date by themselves</label>
+      <p class="muted set-note">YouTube settings ${d.youtube.v ? `v${d.youtube.v}, fetched ${ago(d.youtube.at)}` : 'built in'} <button class="linkish" data-tool="yt">Check now</button><span id="ytConfSt"></span></p>`;
+    box.onclick = async (e) => {
+      const b = e.target.closest('[data-tool]'); const ch = e.target.closest('[data-toolch] button');
+      if (ch) { await api('/api/tools/settings', { method: 'POST', body: { ...d.prefs, channel: ch.dataset.v } }); return this.draw(); }
+      if (!b) return;
+      if (b.dataset.tool === 'yt') { const st = $('#ytConfSt'); st.textContent = ' · checking…'; const r = await api('/api/tools/youtube', { method: 'POST' }).catch((er) => ({ error: er.message })); st.textContent = r.error ? ` · ${r.error}` : r.changed ? ' · updated' : ' · already the newest'; setTimeout(() => this.draw(), 1200); return; }
+      await api('/api/tools/update', { method: 'POST', body: { id: b.dataset.tool } }); this.watch();
+    };
+    $('#toolAuto').onchange = (e) => api('/api/tools/settings', { method: 'POST', body: { ...d.prefs, auto: e.target.checked } });
+    if (d.tools.some((t) => t.busy)) this.watch();
+  },
+  watch() { clearTimeout(this._t); this._t = setTimeout(() => this.draw(), 700); },
+};
 const DlSettings = {
   async html() {
     const [cfg, vpn, yt] = await Promise.all([Torr.config(), api('/api/vpn').catch(() => null), Ytdl.status()]);
@@ -17,7 +48,8 @@ const DlSettings = {
       <h4 class="set-h4">${icon('cloud')} SoundCloud</h4>
       <div class="set-grid"><span>Your profile</span><input class="field" id="scUser" placeholder="soundcloud.com/you" value="${esc(LS.get('scUser', ''))}" autocomplete="off"></div>
       <div class="btn-row"><button class="bubble pink" data-dls="scsync">Sync likes and sets</button><span class="muted" id="scSyncSt"></span></div>
-      <p class="muted set-note tools-st">${web.ytdlp ? '✓ yt-dlp' : web.busy === 'yt-dlp' ? 'Getting yt-dlp…' : '· yt-dlp'} &nbsp; ${web.ffmpeg ? '✓ ffmpeg' : web.busy === 'ffmpeg' ? 'Getting ffmpeg…' : '· ffmpeg'}${web.error ? ` · ${esc(web.error)} <button class="linkish" data-dls="tools">Try again</button>` : ''}</p>
+      <h4 class="set-h4">${icon('bolt')} Helper tools</h4>
+      <div id="toolsBox" class="tools-box"></div>
       <h4 class="set-h4">${icon('shield')} VPN</h4>
       <div class="set-grid"><span>Your VPN</span><label class="pick"><select id="vpnProv"><option value="auto">Find it by itself</option>${provs.map((p) => `<option value="${p.id}" ${cfg.vpn.provider === p.id ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}<option value="off" ${cfg.vpn.provider === 'off' ? 'selected' : ''}>I don't use one</option></select></label>
         <span>Now</span><span class="vpn-now ${v.connected ? 'up' : v.connected === false ? 'down' : ''}"><i class="dot ${v.connected ? 'on' : v.connected === false ? 'off' : ''}"></i>${v.connected ? `${esc(v.name || 'VPN')} connected` : v.connected === false ? `${esc(v.name || 'No VPN')} not connected` : '—'} <button class="linkish" data-dls="vpncheck">Check</button></span></div>
@@ -37,9 +69,8 @@ const DlSettings = {
         <span>Password</span><input class="field" id="tcPass" type="password" placeholder="${cfg.client.has_pass ? '•••••••• (saved)' : ''}" autocomplete="new-password"></div>
       <div class="btn-row"><button class="bubble" data-dls="client">Save</button><button class="bubble ghost" data-dls="ctest">Test</button><span class="muted" id="tcMsg"></span></div>
 
-      <h4 class="set-h4">${icon('play')} yt-dlp</h4>
-      <p class="muted set-note" style="margin-top:0">${yt?.installed ? `Ready.${yt.ffmpeg ? ' ffmpeg found — it can convert.' : ' Without ffmpeg it saves YouTube’s own M4A audio.'}` : yt?.installing ? `Downloading… ${yt.total ? Math.round((yt.done / yt.total) * 100) + '%' : ''}` : 'Not set up.'} ${yt?.error ? esc(yt.error) : ''}</p>
-      <div class="btn-row">${yt?.installed ? '' : '<button class="bubble pink" data-dls="ytinstall">Set up yt-dlp</button>'}<label class="pick">Format <select id="ytFmt">${[['m4a', 'M4A'], ['mp3', 'MP3'], ['opus', 'Opus'], ['flac', 'FLAC']].map(([k, l]) => `<option value="${k}" ${cfg.ytdl_format === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label></div>
+      <h4 class="set-h4">${icon('play')} yt-dlp downloads</h4>
+      <div class="btn-row"><label class="pick">Format <select id="ytFmt">${[['m4a', 'M4A'], ['mp3', 'MP3'], ['opus', 'Opus'], ['flac', 'FLAC']].map(([k, l]) => `<option value="${k}" ${cfg.ytdl_format === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label></div>
 
       <h4 class="set-h4">Folders</h4>
       <div class="set-grid"><span>Torrents</span><span class="dls-dir">${esc(cfg.torrent_dir || cfg.default_dir)} <button class="linkish" data-dls="tdir">Change…</button>${cfg.torrent_dir ? ' <button class="linkish" data-dls="tdirreset">Default</button>' : ''}</span>
@@ -55,6 +86,7 @@ const DlSettings = {
   async mount() {
     const box = $('#dlsBox'); if (!box) return;
     box.innerHTML = await this.html();
+    Tools.draw();
     api('/api/slsk/cache').then((d) => { const el = $('#cacheInfo'); if (el) el.textContent = `${d.files} song${d.files === 1 ? '' : 's'}, ${fmtSize(d.bytes)}`; }).catch(() => {});
   },
   async click(e) {

@@ -85,6 +85,20 @@ class H(http.server.BaseHTTPRequestHandler):
             if p.endswith("/albums"): return self.send(200, {"collection": [{"title": "SC Album", "permalink_url": "https://soundcloud.com/scguy/sets/sc-album", "track_count": 3, "set_type": "album", "release_date": "2024-02-02"}]})
             if p.endswith("/playlists_without_albums"): return self.send(200, {"collection": [{"title": "SC Mix", "permalink_url": "https://soundcloud.com/scguy/sets/mix", "track_count": 9}]})
             return self.send(404, {"error": "no"})
+        # (v38) the helper tools and Meowzter's YouTube settings, as GitHub would hand them out
+        if u.path == "/__/api.github.com/repos/yt-dlp/yt-dlp/releases/latest":
+            return self.send(200, {"tag_name": "2099.01.02"})
+        if u.path == "/__/api.github.com/repos/denoland/deno/releases/latest":
+            return self.send(200, {"tag_name": "v9.9.9"})
+        if u.path.startswith("/__/github.com/yt-dlp/yt-dlp/releases/latest/download/"):
+            return self.send(200, FAKE_YTDLP.replace("@SONG@", os.path.join(SP, "song.m4a")).encode(), "application/octet-stream")
+        if u.path.startswith("/__/github.com/denoland/deno/releases/latest/download/"):
+            import io, zipfile
+            buf = io.BytesIO()
+            with zipfile.ZipFile(buf, "w") as z: z.writestr("deno", "#!/bin/sh\necho 'deno 9.9.9 (stable, release, x86_64-unknown-linux-gnu)'\n")
+            return self.send(200, buf.getvalue(), "application/zip")
+        if u.path == "/__/raw.githubusercontent.com/itsTwoKay/meowzter/main/data/youtube.json":
+            return self.send(200, {"v": 7, "ytdlp_first": True, "ytdlp_args": []})
         if u.path.endswith("/__players"):
             return self.send(200, PLAYERS)
         if "googlevideo.com/videoplayback" in u.path:
@@ -106,5 +120,18 @@ class H(http.server.BaseHTTPRequestHandler):
             time.sleep(0.05)
             return self.send(206, SONG[a:b + 1], "audio/mp4", {"Content-Range": f"bytes {a}-{b}/{len(SONG)}", "Accept-Ranges": "bytes"})
         return self.send(404, {"error": "no"})
+# a stand-in yt-dlp: says its version, or "downloads" the test song (slowly, start first)
+FAKE_YTDLP = """#!/usr/bin/env python3
+import sys, time
+a = sys.argv[1:]
+if "--version" in a: print("2099.01.02"); sys.exit(0)
+if any("fail" in x for x in a): print("ERROR: [youtube] fail: Video unavailable", file=sys.stderr); sys.exit(1)
+song = open("@SONG@", "rb").read()
+out = a[a.index("-o") + 1].replace("%(ext)s", "m4a")
+print("m4a\t%d" % len(song), flush=True)
+with open(out, "wb") as f:
+    for i in range(0, len(song), 200000):
+        f.write(song[i:i + 200000]); f.flush(); time.sleep(0.05)
+"""
 class S(socketserver.ThreadingMixIn, http.server.HTTPServer): daemon_threads = True
 S(("127.0.0.1", 7799), H).serve_forever()

@@ -113,5 +113,27 @@ if arted:
     check("artwork size check", sz.get("w", 0) > 0 and sz.get("h", 0) > 0, sz)
 else:
     check("album colours from the server", False, "no covers in the fixtures")
+# (v38) the helper tools update from Settings, and Meowzter's YouTube settings come from GitHub
+tl = api(A, "/api/tools")
+check("tools: listed", [t["id"] for t in tl.get("tools", [])] == ["ytdlp", "deno", "ffmpeg"], tl)
+api(A, "/api/tools/update", {"id": "all"})
+end = time.time() + 30
+while time.time() < end:
+    tl = {t["id"]: t for t in api(A, "/api/tools")["tools"]}
+    if tl["ytdlp"]["version"] == "2099.01.02" and tl["deno"]["version"] == "9.9.9" and not tl["ytdlp"]["busy"] and not tl["deno"]["busy"]: break
+    time.sleep(0.5)
+check("tools: yt-dlp updated", tl["ytdlp"]["version"] == "2099.01.02" and tl["ytdlp"]["current"], tl["ytdlp"])
+check("tools: Deno fetched", tl["deno"]["version"] == "9.9.9" and tl["deno"]["current"], tl["deno"])
+yc = api(A, "/api/tools/youtube", {})
+check("youtube settings from GitHub", yc.get("changed") and yc.get("v") == 7, yc)
+# with yt-dlp first, it fetches the song itself and it's sent on as it arrives
+pl = api(A, "/api/web/play", {"src": "ytm", "id": "ytdlpsong01", "artist": "Mock Artist", "title": "Through yt-dlp"})
+check("yt-dlp: song opens", pl.get("key") and pl.get("size", 0) > 100000, pl)
+if pl.get("url"):
+    got = urllib.request.urlopen(A + pl["url"], timeout=60).read()
+    check("yt-dlp: whole song comes through", len(got) == pl["size"], (len(got), pl.get("size")))
+bad_ = api(A, "/api/web/play", {"src": "ytm", "id": "failsong001", "artist": "x", "title": "fail"})
+check("yt-dlp: its error is shown", "unavailable" in str(bad_.get("error", "")), bad_)
+
 print("FAILED:", fails) if fails else print("api: all passed")
 raise SystemExit(1 if fails else 0)

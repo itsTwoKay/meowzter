@@ -1490,6 +1490,7 @@ pub async fn run(opts: Options, ready: Option<std::sync::mpsc::Sender<String>>) 
     online::init(data_dir.clone());
     online::scrobble::start();
     online::websrc::ensure_tools();
+    online::websrc::keep_yt_conf_fresh();
     loudness::init(&data_dir);
     online::engine::set_roots(store.user.roots.clone());
     online::engine::autostart();

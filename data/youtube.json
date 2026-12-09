@@ -1,0 +1,78 @@
+{
+  "v": 1,
+  "_about": "How Meowzter gets songs from YouTube. Meowzter fetches this file every few hours; raise v when changing it. apps: YouTube app profiles tried in order. ytdlp_first: let yt-dlp fetch songs first. ytdlp_args: extra yt-dlp options. format: yt-dlp's -f.",
+  "ytdlp_first": false,
+  "ytdlp_args": [],
+  "format": "",
+  "apps": [
+    {
+      "tag": "visionos-0.1",
+      "name": "VISIONOS",
+      "id": "101",
+      "ver": "0.1",
+      "ua": "Mozilla/5.0 (Macintosh; Intel Mac OS X 14_6) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Safari/605.1.15",
+      "os": "VISION_OS",
+      "os_ver": "1.3",
+      "make": "Apple",
+      "model": "RealityDevice14,1",
+      "platform": "MOBILE",
+      "ua_in_ctx": false,
+      "needs_visitor": true
+    },
+    {
+      "tag": "visionos",
+      "name": "VISIONOS",
+      "id": "101",
+      "ver": "1.02",
+      "ua": "Mozilla/5.0 (Macintosh; Intel Mac OS X 15_7_3) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Safari/605.1.15",
+      "os": "visionOS",
+      "os_ver": "26.5.23O471",
+      "make": "Apple",
+      "model": "RealityDevice17,1",
+      "ua_in_ctx": false,
+      "needs_visitor": false
+    },
+    {
+      "tag": "vr-1.43",
+      "name": "ANDROID_VR",
+      "id": "28",
+      "ver": "1.43.32",
+      "ua": "com.google.android.apps.youtube.vr.oculus/1.43.32 (Linux; U; Android 12; en_US; Quest 3; Build/SQ3A.220605.009.A1; Cronet/107.0.5284.2)",
+      "os": "Android",
+      "os_ver": "12",
+      "make": "Oculus",
+      "model": "Quest 3",
+      "sdk": 32,
+      "ua_in_ctx": true,
+      "needs_visitor": false
+    },
+    {
+      "tag": "vr-1.61",
+      "name": "ANDROID_VR",
+      "id": "28",
+      "ver": "1.61.48",
+      "ua": "com.google.android.apps.youtube.vr.oculus/1.61.48 (Linux; U; Android 12; en_US; Quest 3; Build/SQ3A.220605.009.A1; Cronet/132.0.6808.3)",
+      "os": "Android",
+      "os_ver": "12",
+      "make": "Oculus",
+      "model": "Quest 3",
+      "sdk": 32,
+      "ua_in_ctx": true,
+      "needs_visitor": false
+    },
+    {
+      "tag": "vr-1.65",
+      "name": "ANDROID_VR",
+      "id": "28",
+      "ver": "1.65.10",
+      "ua": "com.google.android.apps.youtube.vr.oculus/1.65.10 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip",
+      "os": "Android",
+      "os_ver": "12L",
+      "make": "Oculus",
+      "model": "Quest 3",
+      "sdk": 32,
+      "ua_in_ctx": true,
+      "needs_visitor": false
+    }
+  ]
+}
