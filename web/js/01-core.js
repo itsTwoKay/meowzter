@@ -1522,7 +1522,7 @@ const Thumbs = {
   show(el, url) {
     const img = el.querySelector('.tile-img');
     el.querySelector('.tile-art').style.setProperty('--m', `url("${url}")`);
-    img.onload = () => { img.classList.add('ready'); el.removeAttribute('data-lazy'); };
+    img.onload = () => { img.classList.add('ready'); el.removeAttribute('data-lazy'); if (!el.classList.contains('in')) { el.classList.add('in', 'fade'); el.addEventListener('animationend', () => el.classList.remove('fade'), { once: true }); } };
     img.src = url; this.io.unobserve(el);
   },
   want(el, a) {
@@ -1575,23 +1575,60 @@ function tileHtml(a, cur, spinning) {
   if (a.ghost) return ghostTileHtml(a);
   const now = a.id === cur;
   if (FLAT) { // the cover itself, square, with a soft shadow
-    const art = a.has_art ? `<img class="tile-img ready cover" alt="" src="${coverUrl(a, true)}" loading="lazy" decoding="async" draggable="false">`
+    const art = a.has_art ? `<img class="tile-img ready cover" alt="" src="${coverUrl(a, true)}" decoding="async" draggable="false">`
       : `<div class="tile-img ready cover noart" style="--fa:${esc(fallbackArt(a))}"><b>${esc(a.title)}</b></div>`;
     if (a.remote) return remoteTileHtml(a, art);
-    return `<div class="tile${now ? ' playing' + (spinning ? ' spinning' : '') : ''}${a.off ? ' off' : ''}" data-a="${a.id}" tabindex="0" role="button" draggable="true" aria-label="${esc(a.title)} by ${esc(a.artist)}">
-    <div class="tile-art flat">${art}
+    return `<div class="tile${now ? ' playing' + (spinning ? ' spinning' : '') : ''}${a.off ? ' off' : ''}${a.off && OffDrive.streaming(a.id) ? ' streaming' : ''}" data-a="${a.id}" tabindex="0" role="button" draggable="true" aria-label="${esc(a.title)} by ${esc(a.artist)}${a.off ? ', not on this computer' : ''}">
+    <div class="tile-art flat">${art}${a.off ? `<i class="miss-mark">${icon('file')}${icon('cloud')}</i>` : ''}
       <button class="tile-play" data-play="${a.id}" tabindex="-1" aria-label="Play ${esc(a.title)}">${icon('play')}</button>
       <span class="tile-badge">${WAVE} Playing</span></div>
     <span class="tile-title">${esc(a.title)}</span><span class="tile-sub">${artistLinks(a.artist)}${a.year ? ' · ' + a.year : ''}${S.sort === 'genre' && a.genre ? ' · ' + esc(a.genre) : ''}</span></div>`;
   }
   if (a.remote) return remoteTileHtml(a);
   const url = Thumbs.urls.get(thumbKey(a)) || null;
-  return `<div class="tile${now ? ' playing' + (spinning ? ' spinning' : '') : ''}${a.off ? ' off' : ''}" data-a="${a.id}" ${url ? '' : 'data-lazy="1"'} tabindex="0" role="button" draggable="true" aria-label="${esc(a.title)} by ${esc(a.artist)}">
-    <div class="tile-art"${url ? ` style="--m:url('${url}')"` : ''}><img class="tile-img${url ? ' ready' : ''}" alt="" ${url ? `src="${url}"` : ''} decoding="async" draggable="false">
+  return `<div class="tile${now ? ' playing' + (spinning ? ' spinning' : '') : ''}${a.off ? ' off' : ''}${a.off && OffDrive.streaming(a.id) ? ' streaming' : ''}" data-a="${a.id}" ${url ? '' : 'data-lazy="1"'} tabindex="0" role="button" draggable="true" aria-label="${esc(a.title)} by ${esc(a.artist)}${a.off ? ', not on this computer' : ''}">
+    <div class="tile-art"${url ? ` style="--m:url('${url}')"` : ''}><img class="tile-img${url ? ' ready' : ''}" alt="" ${url ? `src="${url}"` : ''} decoding="async" draggable="false">${a.off ? `<i class="miss-mark">${icon('file')}${icon('cloud')}</i>` : ''}
       <button class="tile-play" data-play="${a.id}" tabindex="-1" aria-label="Play ${esc(a.title)}">${icon('play')}</button>
       <span class="tile-badge">${WAVE} Playing</span></div>
     <span class="tile-title">${esc(a.title)}</span><span class="tile-sub">${artistLinks(a.artist)}${a.year ? ' · ' + a.year : ''}${S.sort === 'genre' && a.genre ? ' · ' + esc(a.genre) : ''}</span></div>`;
 }
+/* (v38) Albums never show half-loaded: each appears, whole, once its picture is ready (at once if it
+   was already), the first screen appears together, and the pictures a couple of screens ahead are
+   fetched while you look, so scrolling finds them ready. */
+const Appear = {
+  warm: new Set(),
+  img(t) { return t.querySelector('img.tile-img'); },
+  tile(t) {
+    const img = this.img(t);
+    if (!img || !img.getAttribute('src')) { if (!t.hasAttribute('data-lazy')) t.classList.add('in'); return; }
+    if (img.complete && img.naturalWidth) { t.classList.add('in'); return; }
+    const done = () => { t.classList.add('in', 'fade'); t.addEventListener('animationend', () => t.classList.remove('fade'), { once: true }); };
+    img.addEventListener('load', () => (img.decode ? img.decode().catch(() => {}) : Promise.resolve()).then(done), { once: true });
+    img.addEventListener('error', done, { once: true });
+  },
+  /** The first screen of albums: shown together when their pictures are in (or after a moment anyway). */
+  firstScreen(host) {
+    const imgs = [...host.querySelectorAll('.tile img.tile-img[src]')].slice(0, 60);
+    const all = Promise.all(imgs.map((i) => (i.complete ? Promise.resolve() : new Promise((r) => { i.addEventListener('load', r, { once: true }); i.addEventListener('error', r, { once: true }); }))));
+    Promise.race([all, new Promise((r) => setTimeout(r, 450))]).then(() => requestAnimationFrame(() => host.classList.remove('warm')));
+  },
+  /** Fetch the pictures of the rows just past what's built, quietly, so they're ready. */
+  ahead(from, until) {
+    if (!VGrid.lay) return;
+    clearTimeout(this._t);
+    this._t = setTimeout(() => {
+      const H = $('#main').clientHeight, rows = VGrid.rows, urls = [];
+      for (let i = Math.max(0, from - 6); i < rows.length && rows[i].y < until + H * 2.5; i++) {
+        for (const a of rows[i].items || []) {
+          const u = FLAT ? (a.has_art ? coverUrl(a, true) : null) : (Thumbs.urls.get(thumbKey(a)) || (S.thumbKeys.has(thumbKey(a)) ? `/api/thumb3d/${thumbKey(a)}` : null));
+          if (u && !this.warm.has(u)) urls.push(u);
+        }
+      }
+      for (const u of urls.slice(0, 80)) { this.warm.add(u); const im = new Image(); im.decoding = 'async'; im.src = u; }
+      if (this.warm.size > 3000) this.warm.clear();
+    }, 120);
+  },
+};
 /* The album grid is virtual: only the rows near the screen exist (a few dozen tiles, however big the
    library), absolutely placed in one tall box. The page scrolls natively — on the compositor, so it stays
    smooth even while the page is busy — and every row is a scroll-snap point, so a wheel notch moves one
@@ -1608,7 +1645,9 @@ const VGrid = {
     main.classList.add('gridview');
     this.host = $('#vgrid', main); this.live.clear(); this.spare.clear(); this.lay = null;
     AlbumSel.prune();
+    this.host.classList.add('warm');
     this.layout();
+    Appear.firstScreen(this.host);
   },
   /** Work out columns, tile size and row spacing, so a whole number of rows fills the visible area. */
   layout(keep) {
@@ -1631,7 +1670,6 @@ const VGrid = {
     let gap = Math.max(16, slot - tileH);
     // (v36) the rows asked for are the rows shown: columns too many for albums that big (an older
     // setting) are brought down to fit, instead of extra rows squeezing in
-    if (gap > Math.max(40, tileH * 0.4) && !this._fixing && !onPhone) { this._fixing = true; Grid.link('rows'); Grid.save(); try { return this.layout(keep); } finally { this._fixing = false; } }
 
     const rowH = tileH + gap, HEAD = 52, rows = [];
     let y = 0;
@@ -1687,6 +1725,7 @@ const VGrid = {
     }
     for (const k of this.spare.keys()) { if (this.spare.size <= 40) break; this.spare.delete(k); }
     if (!FLAT) Thumbs.pump();
+    Appear.ahead(from, top + below);
   },
   rowEl(i) {
     const r = this.rows[i], el = document.createElement(r.head ? 'h2' : 'div');
@@ -1696,6 +1735,7 @@ const VGrid = {
     const cur = P.current()?.album_id, spinning = !P.audio.paused;
     el.innerHTML = r.items.map((a) => tileHtml(a, cur, spinning)).join('');
     if (AlbumSel.ids.size) this.refresh(el);
+    for (const t of el.children) Appear.tile(t);
     return el;
   },
   /** A kept row may be out of date: which album plays, what's selected. */
@@ -1812,8 +1852,8 @@ const Grid = {
     this.save();
   },
   bump(k, d) {
+    // (v38) each counter changes only itself: columns across, rows down; the albums are as big as both allow
     this[k] = clamp((this[k] || 1) + d, 1, k === 'cols' ? 24 : 12);
-    this.link(k);
     this.save(); flipTiles(() => { if (S.view === 'grid' && VGrid.host?.isConnected) VGrid.layout(true); });
   },
   /** (v36) Columns and rows go together: asking for 2 rows makes the albums big enough that exactly 2
@@ -1850,13 +1890,54 @@ function fitGrid() { if (S.view === 'grid' && VGrid.host?.isConnected) VGrid.lay
 /* (v36) While the sidebar or queue slides open, or you drag an edge, the albums don't get rebuilt every
    frame (that's what made it stutter with a big library): the grid is held at the width it had and
    scaled as one picture, on the graphics card, and laid out for real once the size settles. */
+/* (v38) The library sidebar and the queue open and close without the page being laid out again on
+   every frame (what made it stutter): the new layout is made once, and then everything glides from
+   where it was to where it is now, on the graphics card. Panels slide in and out; albums move and
+   resize to their new places. */
+const Glide = {
+  busy: 0,
+  run(change) {
+    if (lessMotion() || document.documentElement.classList.contains('phone')) { change(); fitGrid(); return; }
+    const body = $('#body'), bl = body.getBoundingClientRect();
+    const panels = [$('#side'), $('#qPanel')].filter(Boolean);
+    const shown = (el) => { const cs = getComputedStyle(el); return cs.visibility !== 'hidden' && el.getBoundingClientRect().width > 4; };
+    const was = new Map(panels.map((el) => [el, { r: el.getBoundingClientRect(), on: shown(el) }]));
+    const main = $('#main'), m0 = main.getBoundingClientRect(), title = $('#main > .view-title'), t0 = title?.getBoundingClientRect();
+    const grid = S.view === 'grid' && VGrid.host?.isConnected;
+    clearTimeout(this.busy); this.busy = setTimeout(() => { this.busy = 0; }, 120);
+    flipTiles(() => { change(); if (grid) VGrid.layout(true); });
+    const ease = 'cubic-bezier(.16, 1, .3, 1)', D = 380;
+    const m1 = main.getBoundingClientRect();
+    // the page beside the panels: lists and everything else slide with it (the albums move by themselves)
+    if (!grid && Math.abs(m0.left - m1.left) > 1) main.animate([{ transform: `translateX(${m0.left - m1.left}px)` }, { transform: 'none' }], { duration: D, easing: ease });
+    if (grid && title && t0) { const t1 = title.getBoundingClientRect(); if (Math.abs(t0.left - t1.left) > 1) title.animate([{ transform: `translateX(${t0.left - t1.left}px)` }, { transform: 'none' }], { duration: D, easing: ease }); }
+    for (const el of panels) {
+      const a = was.get(el), on = shown(el), r = el.getBoundingClientRect();
+      const fromLeft = r.left - bl.left < bl.width / 2 || a.r.left - bl.left < bl.width / 2;
+      const off = (w) => (fromLeft ? -1 : 1) * (w + 12);
+      if (!a.on && on) {
+        el.animate([{ transform: `translateX(${off(r.width)}px)`, opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: D, easing: ease });
+      } else if (a.on && !on) {
+        // gone from the layout already: shown where it was for as long as it takes to slide away
+        const st = el.style, keep = st.cssText;
+        Object.assign(st, { position: 'absolute', left: `${a.r.left - bl.left}px`, top: `${a.r.top - bl.top}px`, width: `${a.r.width}px`, height: `${a.r.height}px`, visibility: 'visible', opacity: '1', zIndex: '40', pointerEvents: 'none', transition: 'none' });
+        el.animate([{ transform: 'none', opacity: 1 }, { transform: `translateX(${off(a.r.width)}px)`, opacity: 0 }], { duration: D * 0.8, easing: ease }).finished.finally(() => { st.cssText = keep; });
+      } else if (on && Math.abs(a.r.left - r.left) > 1) {
+        el.animate([{ transform: `translateX(${a.r.left - r.left}px)` }, { transform: 'none' }], { duration: D, easing: ease });
+      }
+    }
+    if (Stage.open) setTimeout(() => Stage.gl?.resize(), 30);
+  },
+};
 { let fitRaf = 0, lastW = 0, lastH = 0, base = 0, settle = 0;
   const live = () => S.view === 'grid' && S.source.kind === 'library' && VGrid.host?.isConnected;
-  const thaw = () => { const h = VGrid.host; base = 0; if (h) { h.style.width = ''; h.style.transform = ''; h.style.transformOrigin = ''; } if (live()) VGrid.layout(true); };
+  // (v38) letting go after dragging an edge: the albums glide to their places instead of jumping
+  const thaw = () => { const h = VGrid.host; base = 0; flipTiles(() => { if (h) { h.style.width = ''; h.style.transform = ''; h.style.transformOrigin = ''; } if (live()) VGrid.layout(true); }); };
   new ResizeObserver(() => {
     cancelAnimationFrame(fitRaf);
     fitRaf = requestAnimationFrame(() => {
       const m = $('#main'), w = m.clientWidth, hgt = m.clientHeight; if (w === lastW && hgt === lastH) return;
+      if (Glide.busy) { lastW = w; lastH = hgt; return; } // laid out already, and gliding
       const glide = w !== lastW && hgt === lastH && lastW > 0 && live();
       const was = lastW; lastW = w; lastH = hgt;
       clearTimeout(settle);
@@ -2411,10 +2492,10 @@ function drawSongRows(force) {
     const t = S.songs[i];
     const now = np ? t._pos === P.idx : t.id === cur;
     const al = art ? S.albumById.get(t.album_id) : null, cu = al && coverUrl(al, true);
-    html += `<div class="song${i % 2 ? ' odd' : ''}${S.selected.has(i) ? ' sel' : ''}${now ? ' now' : ''}${t.off ? ' off' : ''}" data-i="${i}" draggable="true" style="top:${i * RH}px">
+    html += `<div class="song${i % 2 ? ' odd' : ''}${S.selected.has(i) ? ' sel' : ''}${now ? ' now' : ''}${t.off ? ' off' : ''}${t.off && t.url ? ' streamed' : ''}" data-i="${i}" data-tid="${t.id}" draggable="true" style="top:${i * RH}px">
       ${art ? `<span class="thumb"${cu ? '' : ` style="background:${esc(fallbackArt(al))}"`}>${cu ? `<img src="${cu}" alt="" loading="lazy" decoding="async" draggable="false">` : ''}${now ? WAVE : ''}</span>` : `<span>${now ? WAVE : ''}</span>`}
       <span class="num">${S.source.kind === 'playlist' || np ? i + 1 : t.track ?? ''}</span>
-      ${art ? `<span class="tt2"><b>${esc(t.title)}</b><small>${artistLinks(t.artist)}</small></span><span></span>` : `<span>${esc(t.title)}</span><span>${artistLinks(t.artist)}</span>`}<span class="c-album">${esc(t.album)}</span>
+      ${art ? `<span class="tt2"><b>${esc(t.title)}${OffDrive.mark(t)}</b><small>${artistLinks(t.artist)}</small></span><span></span>` : `<span>${esc(t.title)}${OffDrive.mark(t)}</span><span>${artistLinks(t.artist)}</span>`}<span class="c-album">${esc(t.album)}</span>
       <span class="c-year">${t.year ?? ''}</span><span class="c-genre">${esc(t.genre)}</span><span class="time">${fmt(t.duration)}</span>
       <span class="c-rating">${starsHtml(t.id)}</span><span class="plays c-plays">${S.plays[t.id] || ''}</span><span class="c-fmt muted">${esc(t.format)}</span></div>`;
   }

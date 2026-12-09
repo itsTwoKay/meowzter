@@ -1723,7 +1723,7 @@ input[type="checkbox"]:focus-visible { outline: 2px solid color-mix(in srgb, var
 .vgrid .tile-sub { padding: 0 2px; font-size: 12.5px; line-height: 1.35; color: var(--text-2); }
 .vgrid .tile.playing .tile-title { color: var(--live); }
 .vgrid .tile:focus-visible { box-shadow: none; }
-.vgrid .tile:focus-visible .tile-art { outline: 2px solid color-mix(in srgb, var(--text) 45%, transparent); outline-offset: 3px; }
+.vgrid .tile:focus-visible .tile-img.cover { outline: 2px solid color-mix(in srgb, var(--text) 45%, transparent); outline-offset: 3px; }
 /* picked albums: a blue frame around the whole album, like a file manager */
 :root { --pick: #1f6bff; --pick-bg: rgba(31, 107, 255, .1); }
 :root[data-theme="dark"] { --pick: #3d84ff; --pick-bg: rgba(61, 132, 255, .14); }
@@ -3091,12 +3091,26 @@ body.link-over::after { content: 'Drop the link to open it'; position: fixed; in
 /* ---- v29: missing covers are the record picture; no title printed over it */
 .tile-img.cover.noart b { display: none; }
 .tile-img.cover.noart { background-color: #000; }
-/* ---- v29: an album on a drive that isn't plugged in: see-through cover, yellow edge */
+/* ---- (v38) an album or song on a drive that isn't plugged in: shown as it is, with a small file mark
+   (a green cloud while it streams). The mark sits on the cover, so it moves with it on hover. */
 .tile.off .tile-art { position: relative; }
-.tile.off .tile-art img, .tile.off .tile-art .tile-img { opacity: .28 !important; }
-.tile.off .tile-art::after { content: ''; position: absolute; inset: 0; border: 2px solid #f5c400; pointer-events: none; z-index: 4; }
-.tile.off .tile-title, .tile.off .tile-sub { opacity: .6; }
-.tl-row.off, .songs-body .song.off { opacity: .45; }
+.miss-mark { display: inline-grid; place-items: center; font-style: normal; color: var(--text-3); }
+.miss-mark svg.i { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.7; }
+.tile .miss-mark:not(#_):not(#__) { position: absolute; z-index: 5; right: 8px; top: 8px; width: 28px; height: 28px; border-radius: 50% !important; background: rgba(12, 12, 14, .72); color: #fff; backdrop-filter: blur(6px);
+  transition: transform .35s cubic-bezier(.2,.9,.3,1.2), background-color .3s, color .3s; pointer-events: none; }
+.tile-art.flat .miss-mark { right: calc(8px); top: 8px; }
+.tile:not(.flat) .tile-art:not(.flat) .miss-mark { right: 20%; top: 18%; }
+.tile .miss-mark .i:last-child, .tile.streaming .miss-mark .i:first-child { display: none; }
+.tile.streaming .miss-mark .i:last-child { display: block; }
+.tile.streaming .miss-mark:not(#_):not(#__) { color: #1ed760; background: rgba(8, 30, 16, .78); }
+.tile.streaming .miss-mark svg.i { fill: currentColor; stroke: none; }
+.vgrid .tile:hover .miss-mark { transform: translateY(-3px); }
+.tile:hover .tile-art:not(.flat) .miss-mark { transform: translateY(-6px) scale(1.03); }
+.tl-row .miss-mark, .song .miss-mark { margin-left: 7px; vertical-align: -2px; }
+.tl-row.streamed .miss-mark, .song.streamed .miss-mark { color: #1ed760; }
+.tl-row.streamed .miss-mark svg.i, .song.streamed .miss-mark svg.i { fill: currentColor; stroke: none; }
+.tl-row.finding .miss-mark, .song.finding .miss-mark { animation: miss-pulse 1.1s ease-in-out infinite; }
+@keyframes miss-pulse { 50% { opacity: .35; } }
 /* ---- v29: the open album's cover fades in over a quiet box when it wasn't decoded yet */
 .fs-cover { background-color: rgba(255, 255, 255, .06); }
 .fs-cover img { transition: opacity .28s cubic-bezier(.16, 1, .3, 1); }
@@ -3506,3 +3520,13 @@ html.phone.has-banner .topbar { margin-top: 36px; }
 .tool-row small { font-size: 12px; color: var(--text-2); }
 .tool-row small.err { color: var(--red, #ff6b6b); }
 .tool-st { display: flex; align-items: center; gap: 8px; }
+/* (v38) the columns change at once (Glide animates the move), never frame by frame */
+.body, body.q-docked .body { transition: none !important; }
+.qpanel, .qpanel.open { transition: none; }
+/* (v38) albums appear whole once their picture is ready; the first screen together */
+.vgrid .tile:not(.in) { opacity: 0; }
+.vgrid .tile.fade { animation: tile-in .32s cubic-bezier(.16, 1, .3, 1); }
+@keyframes tile-in { from { opacity: 0; } }
+.vgrid.warm { opacity: 0; }
+.vgrid { transition: opacity .28s cubic-bezier(.16, 1, .3, 1); }
+.tile-art::before { display: none; }

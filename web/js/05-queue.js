@@ -21,13 +21,14 @@ const Q = {
   pin() { this.toggle(); },
   sync() {
     const vis = this.open || this.peek, docked = this.open && this.pinned;
-    this.el.classList.toggle('open', vis);
-    document.body.classList.toggle('q-docked', docked);
-    document.body.classList.toggle('q-peek', vis && !docked);
+    const apply = () => { this.el.classList.toggle('open', vis); document.body.classList.toggle('q-docked', docked); document.body.classList.toggle('q-peek', vis && !docked); };
+    // (v38) docking or undocking moves the page: glide instead of laying it out every frame
+    if (docked !== document.body.classList.contains('q-docked') && this._synced) { if (vis) this.render(); Glide.run(apply); } else apply();
+    this._synced = true;
     $('#qPin')?.setAttribute('aria-pressed', this.pinned);
     $('#qToggle').setAttribute('aria-pressed', this.open); $('#queueBtn').setAttribute('aria-pressed', this.open);
     if (vis) this.render();
-    if (Stage.open) setTimeout(() => Stage.gl?.resize(), 420); // the case area moves with the column
+    if (Stage.open) setTimeout(() => Stage.gl?.resize(), 60); // the case area moves with the column
     if (S.view === 'crate') setTimeout(() => { Crate?.resize(); placeCrateFade(); }, 420);
   },
   item(t, qi, now) {

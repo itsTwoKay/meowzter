@@ -80,16 +80,8 @@ const P = {
   },
   load(i, autoplay) {
     if (i < 0 || i >= this.queue.length) return;
-    // (v29) a song on a drive that isn't plugged in: on to the next one that's here (in the direction
-    // you were going); none left, and it just says so in the player bar
-    if (S.tracks[this.queue[i]]?.off) {
-      const dir = i < this.idx ? -1 : 1;
-      const n = this.queue.length, wrap = this.repeat === 'all';
-      let j = i, k = 0;
-      while (k++ < n && S.tracks[this.queue[j]]?.off) { j += dir; if (wrap) j = (j + n) % n; else if (j < 0 || j >= n) break; }
-      if (j < 0 || j >= n || S.tracks[this.queue[j]]?.off) { $('#npTech').textContent = 'That drive isn\u2019t plugged in'; return; }
-      i = j;
-    }
+    // (v38) a song on a drive that isn't plugged in isn't passed over any more: it streams instead
+    // (found by its name, like a song you don't have), with a green cloud while it does
     const nx = Gapless.next;
     if (nx && nx.ready && nx.id === this.queue[i]) { // already loaded on the other player: switch instantly
       this.idx = i; this.counted = false; Gapless.swapNow(nx, autoplay);
@@ -99,7 +91,7 @@ const P = {
     this.idx = i; this.counted = false;
     const t = this.current(); if (!t) return;
     const el = this.audio, tok = this.loadTok = {};
-    if (t.lazy && !t.url) {
+    if ((t.lazy || t.off) && !t.url) {
       // brought back at start-up, not asked to play: shown as it is, found when you press play
       if (!autoplay && !this.booted) { this.waiting = null; el.pause(); el.removeAttribute('src'); this.saveQ(); this.onTrack(); Spin.sync(); return; }
       // what's playing carries on until this one has arrived — no silence while it's found
@@ -137,7 +129,7 @@ const P = {
     // still finding a streamed song: the button still pauses / resumes (whatever's audible, and what comes)
     if (this.waiting) { this.waitPlay = !this.waitPlay; if (this.waitPlay) { if (this.audio.getAttribute('src')) this.audio.play().catch(() => {}); } else this.audio.pause(); Spin.sync(); return; }
     const t = this.current();
-    if (t?.lazy && !t.url && !this.audio.getAttribute('src')) { this.booted = true; return this.load(this.idx, true); }
+    if ((t?.lazy || t?.off) && !t.url && !this.audio.getAttribute('src')) { this.booted = true; return this.load(this.idx, true); }
     if (this.audio.paused) this.play(); else this.pause();
   },
   next(user) {
@@ -466,8 +458,8 @@ onAudio('error', () => {
   if (Resume.go(P.current(), P.audio)) return;
   // a streamed song that still won't play: found again from scratch once, then passed over
   const t = P.current();
-  if (t?.lazy && t.url && !t.again) { t.again = true; t.url = null; t.webKey = null; Resume.n.delete(t.id); return P.load(P.idx, true); }
-  if (t?.lazy && !P.audio.getAttribute('src')) return;
+  if ((t?.lazy || t?.off) && t.url && !t.again) { t.again = true; t.url = null; t.webKey = null; Resume.n.delete(t.id); return P.load(P.idx, true); }
+  if ((t?.lazy || t?.off) && !P.audio.getAttribute('src')) return;
   // a file of yours: asked for again once (same place) before it's passed over
   const el = P.audio;
   if (t && !t.live && Date.now() - (t.__reloaded || 0) > 30000 && el.getAttribute('src')) {
@@ -613,8 +605,8 @@ const Gapless = {
     let n = P.idx + 1;
     if (n >= P.queue.length) { if (P.repeat === 'all') n = 0; else return; }
     const id = P.queue[n], t = S.tracks[id];
-    if (!t || t.off || (P.sleepMode === 'album' && t.album_id !== cur.album_id)) return;
-    if (t.lazy && !t.url) { Stream.resolve(t); return; }
+    if (!t || (P.sleepMode === 'album' && t.album_id !== cur.album_id)) return;
+    if ((t.lazy || t.off) && !t.url) { Stream.resolve(t); return; }
     if (this.next && (this.next.id !== id || this.next.idx !== n)) this.cancel();
     if (!this.next) this.prepare(id, n, t);
     if (this.next.ready && !this.next.cs && rem < 2.5 + this.fade(cur, t)) this.schedule();

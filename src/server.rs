@@ -402,7 +402,22 @@ async fn library_json(State(app): S) -> Response {
             out.extend_from_slice(name.as_bytes());
             out.extend_from_slice(b"\":");
         };
-        field(&mut out, "albums", true); serde_json::to_writer(&mut out, &lib.albums)?;
+        // (v38) an album on a drive that isn't plugged in keeps the cover it had (kept from before)
+        if lib.albums.iter().any(|a| a.off && !a.has_art) {
+            let kept = kept_covers(&st.dir);
+            let mut al = lib.albums.clone();
+            for a in al.iter_mut().filter(|a| a.off && !a.has_art) {
+                if let Some(v) = kept.get(&a.id) {
+                    a.has_art = true;
+                    a.art_v = *v;
+                }
+            }
+            field(&mut out, "albums", true);
+            serde_json::to_writer(&mut out, &al)?;
+        } else {
+            field(&mut out, "albums", true);
+            serde_json::to_writer(&mut out, &lib.albums)?;
+        }
         field(&mut out, "tracks", false); serde_json::to_writer(&mut out, &lib.tracks)?;
         field(&mut out, "ratings", false); serde_json::to_writer(&mut out, &st.user.ratings)?;
         field(&mut out, "plays", false); serde_json::to_writer(&mut out, &st.user.plays)?;
@@ -564,11 +579,44 @@ struct CoverQ {
     size: Option<String>,
 }
 /// A cover at one of the sizes the app shows ("thumb" 420 px, "large" 1400 px), made once and kept.
+/// Covers made before, by album: the newest version of each (for albums whose files can't be reached).
+fn kept_covers(dir: &Path) -> HashMap<String, u64> {
+    let mut m: HashMap<String, u64> = HashMap::new();
+    if let Ok(rd) = std::fs::read_dir(dir.join("thumbs")) {
+        for e in rd.flatten() {
+            let n = e.file_name().to_string_lossy().to_string();
+            let Some(stem) = n.strip_suffix(".jpg") else { continue };
+            if stem.ends_with("_l") {
+                continue;
+            }
+            if let Some((id, v)) = stem.rsplit_once('_') {
+                if let Ok(v) = u64::from_str_radix(v, 16) {
+                    let e = m.entry(id.to_string()).or_insert(v);
+                    *e = (*e).max(v);
+                }
+            }
+        }
+    }
+    m
+}
 fn sized_cover(app: &App, id: &str, px: u32, tag: &str, quality: u8) -> Option<(Vec<u8>, String)> {
-    let v = app.lib.read().album(id)?.art_v;
-    let cached = app.store.lock().dir.join("thumbs").join(format!("{id}_{v:x}{tag}.jpg"));
+    let al = app.lib.read().album(id)?.clone();
+    let v = al.art_v;
+    let dir = app.store.lock().dir.join("thumbs");
+    let cached = dir.join(format!("{id}_{v:x}{tag}.jpg"));
     if let Ok(b) = std::fs::read(&cached) {
         return Some((b, "image/jpeg".into()));
+    }
+    // (v38) its drive isn't here: the cover kept from before (the big one, or else the small one)
+    if al.off && al.art.is_none() {
+        let kept = kept_covers(&app.store.lock().dir);
+        let v = *kept.get(id)?;
+        for t in [tag, ""] {
+            if let Ok(b) = std::fs::read(dir.join(format!("{id}_{v:x}{t}.jpg"))) {
+                return Some((b, "image/jpeg".into()));
+            }
+        }
+        return None;
     }
     let keep = |bytes: &[u8]| {
         if let Some(d) = cached.parent() {

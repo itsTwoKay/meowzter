@@ -32,7 +32,9 @@ const Stream = {
   state(t) { return !t ? '' : t.url ? 'ready' : t.job ? 'find' : t.failed ? 'none' : 'wait'; },
   /** Find a copy of a song to stream (the quickest MP3 there is) and start it arriving. */
   resolve(t) {
-    if (!t?.lazy || t.url) return Promise.resolve(true);
+    if (!(t?.lazy || t?.off) || t.url) return Promise.resolve(true);
+    // (v38) one of yours on a drive that isn't here: found by its name, the same way
+    if (t.off && !t.meta) t.meta = { artist: t.artist, title: t.title, album: t.album || '', ms: Math.round((t.duration || 0) * 1000) };
     if (t.failed && Date.now() - t.failed < 120000) return Promise.resolve(false);
     if (t.job) return t.job;
     t.job = (async () => {
@@ -65,7 +67,7 @@ const Stream = {
   },
   /** The song after this one is found while this one plays. */
   ahead() {
-    for (const k of [P.idx + 1, P.idx + 2]) { const t = S.tracks[P.queue[k]]; if (t?.lazy && !t.url) this.resolve(t); }
+    for (const k of [P.idx + 1, P.idx + 2]) { const t = S.tracks[P.queue[k]]; if ((t?.lazy || t?.off) && !t.url) this.resolve(t); }
   },
   findAhead(list) {
     const want = list.filter((t) => t?.title && !this.asked?.has(norm(`${t.artist}|${t.title}`)));
@@ -84,15 +86,27 @@ const Stream = {
   },
   /** Rows showing a song you don't have: green while it streams, a pulse while it's being found. */
   paint(t) {
+    const st = this.state(t);
     for (const el of document.querySelectorAll(`[data-w="${CSS.escape(t.id)}"]`)) {
-      const st = this.state(t);
       el.classList.toggle('streamed', st === 'ready'); el.classList.toggle('finding', st === 'find');
+    }
+    // (v38) a missing song of yours: its rows and its album show the green cloud while it streams
+    if (t.off) {
+      for (const el of document.querySelectorAll(`[data-t="${CSS.escape(t.id)}"], .song[data-tid="${CSS.escape(t.id)}"]`)) { el.classList.toggle('streamed', st === 'ready'); el.classList.toggle('finding', st === 'find'); }
+      OffDrive.album(t.album_id);
     }
     if (P.current() === t) { $('#npTech').textContent = ''; Spin.sync(); }
   },
   /** The queue survives a restart: songs you don't have are remembered by name. */
   save() { const m = {}; for (const id of P.queue) if (id.startsWith('w:') && this.metas.has(id)) m[id] = this.metas.get(id); LS.set('qmeta', m); },
   restore() { const m = LS.get('qmeta', {}) || {}; for (const [id, meta] of Object.entries(m)) if (!S.tracks[id]) { const nid = this.track(meta); if (nid !== id) P.queue = P.queue.map((x) => (x === id ? nid : x)); } },
+};
+/* (v38) Songs and albums on a drive that isn't plugged in: shown as they are (not faded), with a
+   small file mark; once one of them streams, the mark is a green cloud. */
+const OffDrive = {
+  streaming(aid) { const a = S.albumById.get(aid); return !!a?.tracks?.some((id) => { const t = S.tracks[id]; return t?.off && t.url; }); },
+  album(aid) { const on = this.streaming(aid); for (const el of document.querySelectorAll(`.tile[data-a="${CSS.escape(aid)}"]`)) el.classList.toggle('streaming', on); },
+  mark(t) { return t?.off ? `<i class="miss-mark${t.url ? ' on' : ''}" aria-label="${t.url ? 'Streaming' : 'Not on this computer'}">${icon(t.url ? 'cloud' : 'file')}</i>` : ''; },
 };
 {
   let wt = 0, last = null;
