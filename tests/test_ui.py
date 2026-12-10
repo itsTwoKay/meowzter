@@ -99,7 +99,9 @@ async def main():
         check("delete and replace dialog", await pa.evaluate("!!document.querySelector('.rp')"))
         await pa.keyboard.press("Escape"); await pa.wait_for_timeout(300)
         # (v38) Meowzter's own dragging: an album dragged into the open queue lands there
-        await pa.evaluate("cdshelf.Tabs.switch(0)"); await pa.wait_for_timeout(500)
+        await pa.evaluate("cdshelf.Stage.open && cdshelf.Stage.hide(); cdshelf.Tabs.go({ source: { kind: 'library' }, view: 'grid' })")
+        try: await pa.wait_for_selector(".vgrid .tile.in", timeout=10000)
+        except Exception: print("grid state:", await pa.evaluate("[cdshelf.S.view, cdshelf.S.source.kind, !!document.querySelector('.vgrid'), document.querySelectorAll('.vgrid .tile').length, document.querySelectorAll('.vgrid .tile.in').length]"))
         if not await pa.evaluate("document.body.classList.contains('q-docked')"): await pa.click("#queueBtn"); await pa.wait_for_timeout(600)
         n0 = await pa.evaluate("cdshelf.P.queue.length")
         tile = await pa.query_selector(".vgrid .tile.in"); tb = await tile.bounding_box(); qb = await (await pa.query_selector("#qPanel")).bounding_box()

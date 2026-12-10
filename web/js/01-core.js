@@ -1601,9 +1601,10 @@ const Appear = {
   img(t) { return t.querySelector('img.tile-img'); },
   tile(t) {
     const img = this.img(t);
-    if (!img || !img.getAttribute('src')) { if (!t.hasAttribute('data-lazy')) t.classList.add('in'); return; }
-    if (img.complete && img.naturalWidth) { t.classList.add('in'); return; }
-    const done = () => { t.classList.add('in', 'fade'); t.addEventListener('animationend', () => t.classList.remove('fade'), { once: true }); };
+    if (!img || !img.getAttribute('src')) { if (!t.hasAttribute('data-lazy')) t.classList.add('in'); else setTimeout(() => t.classList.add('in'), 4000); return; }
+    if (img.complete) { t.classList.add('in'); return; }
+    const done = () => { if (t.classList.contains('in')) return; t.classList.add('in', 'fade'); t.addEventListener('animationend', () => t.classList.remove('fade'), { once: true }); };
+    setTimeout(done, 2500); // never left hidden, whatever happens to its picture
     img.addEventListener('load', () => (img.decode ? img.decode().catch(() => {}) : Promise.resolve()).then(done), { once: true });
     img.addEventListener('error', done, { once: true });
   },
