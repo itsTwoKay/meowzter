@@ -1,5 +1,9 @@
 # What's new in Meowzter
 
+**New in 0.38.1**
+- Opening and closing the library and the queue: the title bar no longer slides off the edge, panels unfold in their own space instead of crossing each other, and the queue's songs show as it opens.
+- With more rows than the width needs, the albums sit together in the middle instead of spread apart.
+
 **New in 0.38**
 - **Playback that keeps working when YouTube changes.** Settings → Downloads → *Helper tools* shows yt-dlp, Deno and ffmpeg with their versions and an *Update* button (yt-dlp also updates itself daily; *Daily* builds get YouTube fixes first). Meowzter also fetches its YouTube settings from GitHub every few hours, so a YouTube change can be fixed without a new release. When the quick way fails, yt-dlp now fetches the song itself and it plays as it arrives.
 - **Music on an unplugged drive plays anyway.** Those albums and songs look as they always did (covers kept) with a small file mark; press play and they stream, with a green cloud while they do.

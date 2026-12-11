@@ -3044,7 +3044,7 @@ body.slsk-mode.q-peek .body > .qpanel { position: fixed; }
 /* long lists only lay out and paint what's on screen */
 .art-list .art-row { content-visibility: auto; contain-intrinsic-size: auto 52px; }
 .sr-grid .sr-card { content-visibility: auto; contain-intrinsic-size: auto 230px; }
-#qList .q-item, .hist-list > *, .tidy-row, .fx-row { content-visibility: auto; contain-intrinsic-size: auto 50px; }
+.hist-list > *, .tidy-row, .fx-row { content-visibility: auto; contain-intrinsic-size: auto 50px; }
 
 /* ---- v27 */
 .addfr-go { align-self: flex-start; padding: 7px 16px; }
@@ -3566,3 +3566,7 @@ body.pdrag, body.pdrag * { user-select: none !important; cursor: grabbing !impor
 #dock-practice.on { color: var(--accent); }
 #dock-practice[data-rate]:not([data-rate=""])::after { content: attr(data-rate); position: absolute; right: -6px; bottom: -6px; font-size: 9px; font-weight: 800; color: var(--accent); }
 #dock-practice { position: relative; }
+
+/* (v38.1) the album block centred when the albums are narrower than their columns; nothing spills while panels glide */
+.vrow, .vhead { padding-inline: var(--gside, 0px); }
+#main.gliding { overflow-x: hidden; position: relative; z-index: 1; clip-path: inset(0); }

@@ -1689,6 +1689,8 @@ const VGrid = {
     host.querySelector('.vsnaps')?.remove();
     const box = document.createElement('div'); box.className = 'vsnaps'; box.append(marks); host.prepend(box);
     host.style.setProperty('--cols', c); host.style.setProperty('--cgap', cg + 'px'); host.style.setProperty('--tile-h', tileH + 'px'); host.style.setProperty('--row-pad', Math.round(Math.min(16, gap / 2)) + 'px'); host.style.setProperty('--tile-w', Math.floor(aw) + 'px'); host.classList.toggle('small', small);
+    // (v38.1) albums narrower than their columns (more rows asked for than the width needs): one block in the middle, not spread apart
+    host.style.setProperty('--gside', Math.max(0, Math.floor((gw - (c * aw + (c - 1) * cg)) / 2) - 1) + 'px');
     this.top0 = host.getBoundingClientRect().top - main.getBoundingClientRect().top + main.scrollTop;
     for (const el of this.live.values()) el.remove();
     this.live.clear(); this.spare.clear();
@@ -1904,27 +1906,36 @@ const Glide = {
     const panels = [$('#side'), $('#qPanel')].filter(Boolean);
     const shown = (el) => { const cs = getComputedStyle(el); return cs.visibility !== 'hidden' && el.getBoundingClientRect().width > 4; };
     const was = new Map(panels.map((el) => [el, { r: el.getBoundingClientRect(), on: shown(el) }]));
-    const main = $('#main'), m0 = main.getBoundingClientRect(), title = $('#main > .view-title'), t0 = title?.getBoundingClientRect();
+    const main = $('#main'), m0 = main.getBoundingClientRect(), title = $('#main > .view-title');
+    // (v38.1) each part of the title bar moves on its own (the name from the left, the buttons stay at the right) — never the whole bar, which pushed its far end off the screen
+    const parts = title ? [...title.children].filter((x) => x.offsetWidth) : [], p0 = new Map(parts.map((x) => [x, x.getBoundingClientRect()]));
     const grid = S.view === 'grid' && VGrid.host?.isConnected;
     clearTimeout(this.busy); this.busy = setTimeout(() => { this.busy = 0; }, 120);
     flipTiles(() => { change(); if (grid) VGrid.layout(true); });
     const ease = 'cubic-bezier(.16, 1, .3, 1)', D = 380;
     const m1 = main.getBoundingClientRect();
-    // the page beside the panels: lists and everything else slide with it (the albums move by themselves)
-    if (!grid && Math.abs(m0.left - m1.left) > 1) main.animate([{ transform: `translateX(${m0.left - m1.left}px)` }, { transform: 'none' }], { duration: D, easing: ease });
-    if (grid && title && t0) { const t1 = title.getBoundingClientRect(); if (Math.abs(t0.left - t1.left) > 1) title.animate([{ transform: `translateX(${t0.left - t1.left}px)` }, { transform: 'none' }], { duration: D, easing: ease }); }
+    main.classList.add('gliding'); clearTimeout(this._g); this._g = setTimeout(() => main.classList.remove('gliding'), D + 40);
+    for (const [x, r0] of p0) { if (!x.isConnected) continue; const r1 = x.getBoundingClientRect(), dx = r0.left - r1.left; if (Math.abs(dx) > 1) x.animate([{ transform: `translateX(${Math.sign(dx) * Math.min(Math.abs(dx), 22)}px)`, opacity: 0.25 }, { transform: 'none', opacity: 1 }], { duration: D, easing: ease }); }
+    // lists and other pages (the albums move by themselves): what's below the title settles in, without sliding off the edge
+    if (!grid && Math.abs(m0.left - m1.left) > 1) for (const x of [...main.children].filter((c) => c !== title)) x.animate([{ opacity: 0.35 }, { opacity: 1 }], { duration: D * 0.7, easing: ease });
     for (const el of panels) {
       const a = was.get(el), on = shown(el), r = el.getBoundingClientRect();
       const fromLeft = r.left - bl.left < bl.width / 2 || a.r.left - bl.left < bl.width / 2;
-      const off = (w) => (fromLeft ? -1 : 1) * (w + 12);
+      // (v38.1) whatever comes in from the edge (or leaves by it) passes over the rest, never under
+      const lift = (z, ms) => { const st = el.style, was = [st.zIndex, st.position]; st.zIndex = z; if (getComputedStyle(el).position === 'static') st.position = 'relative'; setTimeout(() => { st.zIndex = was[0]; st.position = was[1]; }, ms); };
       if (!a.on && on) {
-        el.animate([{ transform: `translateX(${off(r.width)}px)`, opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: D, easing: ease });
+        lift('45', D + 30);
+        // (v38.1) unfolds within its own space (never sliding across the panel beside it)
+        const hid = fromLeft ? 'inset(0 100% 0 0)' : 'inset(0 0 0 100%)';
+        el.animate([{ clipPath: hid, transform: `translateX(${fromLeft ? -18 : 18}px)`, opacity: 0.4 }, { clipPath: 'inset(0)', transform: 'none', opacity: 1 }], { duration: D, easing: ease });
       } else if (a.on && !on) {
         // gone from the layout already: shown where it was for as long as it takes to slide away
         const st = el.style, keep = st.cssText;
-        Object.assign(st, { position: 'absolute', left: `${a.r.left - bl.left}px`, top: `${a.r.top - bl.top}px`, width: `${a.r.width}px`, height: `${a.r.height}px`, visibility: 'visible', opacity: '1', zIndex: '40', pointerEvents: 'none', transition: 'none' });
-        el.animate([{ transform: 'none', opacity: 1 }, { transform: `translateX(${off(a.r.width)}px)`, opacity: 0 }], { duration: D * 0.8, easing: ease }).finished.finally(() => { st.cssText = keep; });
+        Object.assign(st, { position: 'absolute', left: `${a.r.left - bl.left}px`, top: `${a.r.top - bl.top}px`, width: `${a.r.width}px`, height: `${a.r.height}px`, visibility: 'visible', opacity: '1', zIndex: '45', pointerEvents: 'none', transition: 'none' });
+        const gone = fromLeft ? 'inset(0 100% 0 0)' : 'inset(0 0 0 100%)';
+        el.animate([{ clipPath: 'inset(0)', transform: 'none', opacity: 1 }, { clipPath: gone, transform: `translateX(${fromLeft ? -18 : 18}px)`, opacity: 0.3 }], { duration: D * 0.8, easing: ease }).finished.finally(() => { st.cssText = keep; });
       } else if (on && Math.abs(a.r.left - r.left) > 1) {
+        lift('2', D + 30);
         el.animate([{ transform: `translateX(${a.r.left - r.left}px)` }, { transform: 'none' }], { duration: D, easing: ease });
       }
     }

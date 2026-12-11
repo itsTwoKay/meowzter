@@ -23,7 +23,7 @@ const Q = {
     const vis = this.open || this.peek, docked = this.open && this.pinned;
     const apply = () => { this.el.classList.toggle('open', vis); document.body.classList.toggle('q-docked', docked); document.body.classList.toggle('q-peek', vis && !docked); };
     // (v38) docking or undocking moves the page: glide instead of laying it out every frame
-    if (docked !== document.body.classList.contains('q-docked') && this._synced) { if (vis) this.render(); Glide.run(apply); } else apply();
+    if (docked !== document.body.classList.contains('q-docked') && this._synced) Glide.run(() => { apply(); if (vis) this.render(); }); else apply();
     this._synced = true;
     $('#qPin')?.setAttribute('aria-pressed', this.pinned);
     $('#qToggle').setAttribute('aria-pressed', this.open); $('#queueBtn').setAttribute('aria-pressed', this.open);
