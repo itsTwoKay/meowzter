@@ -19,11 +19,20 @@ const Tools = {
     }).join('')}</div>
       <div class="set-grid"><span>yt-dlp builds</span><div class="seg" data-toolch>${[['stable', 'Stable'], ['nightly', 'Daily']].map(([k, l]) => `<button data-v="${k}" aria-pressed="${d.prefs.channel === k}">${l}</button>`).join('')}</div></div>
       <label class="check"><input type="checkbox" id="toolAuto" ${d.prefs.auto ? 'checked' : ''}> Keep them up to date by themselves</label>
-      <p class="muted set-note">YouTube settings ${d.youtube.v ? `v${d.youtube.v}, fetched ${ago(d.youtube.at)}` : 'built in'} <button class="linkish" data-tool="yt">Check now</button><span id="ytConfSt"></span></p>`;
+      <p class="muted set-note">YouTube settings ${d.youtube.v ? `v${d.youtube.v}, fetched ${ago(d.youtube.at)}` : 'built in'} <button class="linkish" data-tool="yt">Check now</button><span id="ytConfSt"></span></p>
+      <div class="btn-row"><button class="bubble small" data-tool="test">Test playback from YouTube</button></div><div id="toolTest" class="tool-test"></div>`;
     box.onclick = async (e) => {
       const b = e.target.closest('[data-tool]'); const ch = e.target.closest('[data-toolch] button');
       if (ch) { await api('/api/tools/settings', { method: 'POST', body: { ...d.prefs, channel: ch.dataset.v } }); return this.draw(); }
       if (!b) return;
+      if (b.dataset.tool === 'test') {
+        const box = $('#toolTest'); b.disabled = true; box.innerHTML = '<p class="muted">Trying each step… (up to a minute)</p>';
+        const r = await api('/api/tools/test', { method: 'POST' }).catch((er) => ({ steps: [{ step: 'Meowzter', ok: false, detail: er.message }] }));
+        b.disabled = false;
+        if (!$('#toolTest')) return;
+        box.innerHTML = r.steps.map((x) => `<div class="tt-row ${x.ok ? 'ok' : 'bad'}"><b>${x.ok ? '✓' : '✕'} ${esc(x.step)}</b><small>${esc(x.detail || '')}</small></div>`).join('');
+        return;
+      }
       if (b.dataset.tool === 'yt') { const st = $('#ytConfSt'); st.textContent = ' · checking…'; const r = await api('/api/tools/youtube', { method: 'POST' }).catch((er) => ({ error: er.message })); st.textContent = r.error ? ` · ${r.error}` : r.changed ? ' · updated' : ' · already the newest'; setTimeout(() => this.draw(), 1200); return; }
       await api('/api/tools/update', { method: 'POST', body: { id: b.dataset.tool } }); this.watch();
     };

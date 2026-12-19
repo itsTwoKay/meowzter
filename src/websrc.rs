@@ -48,6 +48,7 @@ pub fn routes<S: Clone + Send + Sync + 'static>() -> Router<S> {
         .route("/api/tools/update", post(tools_update))
         .route("/api/tools/settings", post(tools_settings))
         .route("/api/tools/youtube", post(yt_conf_now))
+        .route("/api/tools/test", post(tools_test))
 }
 
 fn bad(code: StatusCode, msg: impl ToString) -> Response {
@@ -2237,6 +2238,45 @@ async fn tools_settings(Json(p): Json<ToolPrefs>) -> Json<Value> {
     let _ = std::fs::create_dir_all(tools_dir());
     let _ = std::fs::write(tools_dir().join("settings.json"), serde_json::to_vec(&p).unwrap_or_default());
     Json(json!({ "ok": true }))
+}
+/// (v39) Settings → Helper tools → Test: every step of getting a song from YouTube, tried on one
+/// short, long-lived video, each with what went wrong. Says where streaming is stuck.
+async fn tools_test() -> Json<Value> {
+    let steps = tokio::task::spawn_blocking(|| {
+        let mut out = vec![];
+        let id = "jNQXAC9IVRw";
+        let ytv = tool_version("ytdlp");
+        out.push(json!({ "step": "yt-dlp", "ok": ytv.is_some(), "detail": ytv.clone().unwrap_or_else(|| "Not here yet: Update gets it".into()) }));
+        let dv = tool_version("deno");
+        out.push(json!({ "step": "Deno (for YouTube)", "ok": dv.is_some(), "detail": dv.unwrap_or_else(|| "Not here yet: Update gets it".into()) }));
+        let c = yt_conf();
+        out.push(json!({ "step": "YouTube settings", "ok": true, "detail": if c.v > 0 { format!("v{} from GitHub{}", c.v, if c.ytdlp_first { ", yt-dlp first" } else { "" }) } else { "built in".to_string() } }));
+        benched().lock().clear();
+        match yt_direct("__test", id) {
+            Ok(_) => out.push(json!({ "step": "YouTube directly", "ok": true, "detail": "Works" })),
+            Err(e) => out.push(json!({ "step": "YouTube directly", "ok": false, "detail": e.to_string() })),
+        }
+        benched().lock().clear();
+        if let Some(exe) = ytdl_exe() {
+            let mut cmd = Command::new(exe);
+            cmd.arg(format!("https://music.youtube.com/watch?v={id}")).args(["--no-warnings", "--no-playlist", "--simulate", "--print", "%(format_id)s %(ext)s", "-f", &c.format]).args(js_runtime_args()).args(&c.ytdlp_args);
+            cmd.stdout(Stdio::piped()).stderr(Stdio::piped()).stdin(Stdio::null());
+            hide(&mut cmd);
+            match cmd.output() {
+                Ok(o) if o.status.success() => out.push(json!({ "step": "YouTube through yt-dlp", "ok": true, "detail": format!("Works ({})", String::from_utf8_lossy(&o.stdout).trim()) })),
+                Ok(o) => {
+                    let e = String::from_utf8_lossy(&o.stderr);
+                    let line = e.lines().rev().find(|l| l.contains("ERROR")).unwrap_or(e.lines().last().unwrap_or("It stopped")).replace("ERROR: ", "");
+                    out.push(json!({ "step": "YouTube through yt-dlp", "ok": false, "detail": line.chars().take(300).collect::<String>() }));
+                }
+                Err(e) => out.push(json!({ "step": "YouTube through yt-dlp", "ok": false, "detail": e.to_string() })),
+            }
+        }
+        out
+    })
+    .await
+    .unwrap_or_default();
+    Json(json!({ "steps": steps }))
 }
 async fn yt_conf_now() -> Response {
     match tokio::task::spawn_blocking(refresh_yt_conf).await {

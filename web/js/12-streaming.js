@@ -51,9 +51,10 @@ const Stream = {
         Object.assign(t, { url: d.url, webKey: d.key, webSrc: d.src, webPage: d.page, failed: 0, loud: d.loudness ?? null });
         if (!t.duration && d.found?.ms) t.duration = d.found.ms / 1000;
         return true;
-      } catch { /* not there: Soulseek */ }
-      if (!SlskTab.ready()) { const st = await api('/api/slsk/status').catch(() => null); if (st) SlskTab.status = st; if (!SlskTab.ready()) return false; }
-      if (!(await VpnGuard.ok())) return false;
+      } catch (e) { t.why = e.message || String(e); /* not there: Soulseek */ }
+      // (v39) not found any way: remembered (with why) so it isn't asked for again and again
+      if (!SlskTab.ready()) { const st = await api('/api/slsk/status').catch(() => null); if (st) SlskTab.status = st; if (!SlskTab.ready()) { t.failed = Date.now(); return false; } }
+      if (!(await VpnGuard.ok())) { t.failed = Date.now(); return false; }
       let c = null;
       try { c = await SlAuto.find({ kind: 'song', artist: m.artist, title: m.title, album: m.album, ms: m.ms }, { fmt: 'mp3', qual: 'any', settle: true, fast: true }); } catch {}
       if (!c?.best) { t.failed = Date.now(); return false; }
@@ -61,7 +62,7 @@ const Stream = {
       await api('/api/slsk/download', { body: { user: c.best.r.user, files: [{ filename: f.filename, size: f.size }], cache: true } });
       Object.assign(t, { url: `/api/slsk/live?user=${encodeURIComponent(c.best.r.user)}&file=${encodeURIComponent(f.filename)}&size=${f.size}`, duration: f.length || t.duration, liveSrc: { r: c.best.r, f }, failed: 0 });
       return true;
-    })().catch(() => false).finally(() => { t.job = null; this.paint(t); });
+    })().catch((e) => { t.why = e?.message || t.why; t.failed = Date.now(); return false; }).finally(() => { t.job = null; this.paint(t); });
     this.paint(t);
     return t.job;
   },
@@ -106,6 +107,14 @@ const Stream = {
 const OffDrive = {
   streaming(aid) { const a = S.albumById.get(aid); return !!a?.tracks?.some((id) => { const t = S.tracks[id]; return t?.off && t.url; }); },
   album(aid) { const on = this.streaming(aid); for (const el of document.querySelectorAll(`.tile[data-a="${CSS.escape(aid)}"]`)) el.classList.toggle('streaming', on); },
+  /** (v39) a song's file went missing while Meowzter was open (its drive pulled out): its album now
+      streams like the rest of that drive, until the library notices the drive is back */
+  gone(t) {
+    const a = S.albumById.get(t.album_id);
+    for (const id of a?.tracks || [t.id]) { const x = S.tracks[id]; if (x && !x.lazy) x.off = true; }
+    if (a) { a.off = true; for (const el of document.querySelectorAll(`.tile[data-a="${CSS.escape(a.id)}"]`)) el.classList.add('off'); }
+    api('/api/rescan', { method: 'POST' }).catch(() => {});
+  },
   mark(t) { return t?.off ? `<i class="miss-mark${t.url ? ' on' : ''}" aria-label="${t.url ? 'Streaming' : 'Not on this computer'}">${icon(t.url ? 'cloud' : 'file')}</i>` : ''; },
 };
 {

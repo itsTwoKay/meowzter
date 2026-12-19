@@ -103,7 +103,8 @@ const P = {
         const go = this.waitPlay; this.waiting = null;
         if (ok) return this.load(i, go);
         Spin.sync();
-        Hist.add('fail', `Couldn’t stream “${t.title}”`, t.artist);
+        Hist.add('fail', `Couldn’t stream “${t.title}”`, t.why || t.artist);
+        if (Fails.note(t)) return;
         if (this.queue.slice(i + 1).some((id) => !S.tracks[id]?.failed)) this.load(i + 1, go);
       });
       return;
@@ -136,7 +137,7 @@ const P = {
     if (user && !this.counted && this.audio.currentTime > 2 && this.current()) api(`/api/skipped/${this.current().id}`, { method: 'POST' }).catch(() => {});
     if (this.sleepMode === 'track') return this.sleepNow();
     let n = this.idx + 1;
-    if (n >= this.queue.length) { if (this.repeat === 'all' || user) n = 0; else if (Autoplay.on && !this.sleepMode && this.current()) { Autoplay.go(true); return; } else { this.pause(); this.audio.currentTime = 0; return; } }
+    if (n >= this.queue.length) { if (this.repeat === 'all' || user) n = 0; else if (Autoplay.on && !this.sleepMode && !Fails.n && this.current()) { Autoplay.go(true); return; } else { this.pause(); this.audio.currentTime = 0; return; } }
     const curAlbum = this.current()?.album_id;
     if (this.sleepMode === 'album' && S.tracks[this.queue[n]]?.album_id !== curAlbum) return this.sleepNow();
     this.load(n, true);
@@ -460,13 +461,44 @@ onAudio('error', () => {
   const t = P.current();
   if ((t?.lazy || t?.off) && t.url && !t.again) { t.again = true; t.url = null; t.webKey = null; Resume.n.delete(t.id); return P.load(P.idx, true); }
   if ((t?.lazy || t?.off) && !P.audio.getAttribute('src')) return;
+  // (v39) a file of yours that isn't there any more (its drive just went): it streams instead
+  if (t && !t.lazy && !t.off && !t.remote && !t.live && !t.__checked) {
+    t.__checked = Date.now();
+    fetch(`/api/stream/${encodeURIComponent(t.id)}`, { method: 'HEAD' }).then((r) => {
+      if (r.status !== 404 || P.current() !== t) return P.audio.dispatchEvent(new Event('error'));
+      OffDrive.gone(t); P.load(P.idx, true);
+    }).catch(() => {});
+    return;
+  }
   // a file of yours: asked for again once (same place) before it's passed over
   const el = P.audio;
   if (t && !t.live && Date.now() - (t.__reloaded || 0) > 30000 && el.getAttribute('src')) {
     t.__reloaded = Date.now(); const at = el.currentTime || 0, src = el.getAttribute('src');
     setTimeout(() => { if (P.current() !== t) return; el.src = src; el.addEventListener('loadedmetadata', () => { el.currentTime = at; el.play().catch(() => {}); }, { once: true }); }, 400); return;
   }
-  if (P.current() && P.audio.getAttribute('src')) { Hist.add('fail', `Couldn't play “${P.current().title}”`, 'Skipped'); setTimeout(() => P.next(false), 800); } });
+  if (P.current() && P.audio.getAttribute('src')) { Hist.add('fail', `Couldn't play “${P.current().title}”`, 'Skipped'); if (Fails.note(P.current())) return; setTimeout(() => P.next(false), 800); } });
+/* (v39) Songs that won't play are passed over — but three in a row and it stops, says why, and offers
+   the fix, instead of going through the whole queue (and Autoplay's) failing one after another. */
+const Fails = {
+  n: 0, last: [],
+  note(t) {
+    this.n++; this.last.push(t); if (this.last.length > 3) this.last.shift();
+    if (this.n < 3) return false;
+    P.waiting = null; P.pause(); Spin.sync();
+    const why = [...this.last].reverse().map((x) => x?.why).find(Boolean) || '';
+    const el = $('#npTech');
+    if (el) {
+      el.innerHTML = `<span class="np-fail">Couldn’t play ${this.n} songs in a row${why ? `: ${esc(why.slice(0, 140))}` : ''}</span> <button class="linkish" data-fails="tools">Helper tools</button> <button class="linkish" data-fails="again">Try again</button>`;
+      el.onclick = (e) => {
+        const k = e.target.closest('[data-fails]')?.dataset.fails; if (!k) return;
+        if (k === 'tools') Settings.open('downloads');
+        if (k === 'again') { for (const x of this.last) if (x) { x.failed = 0; x.again = false; } this.n = 0; P.load(P.idx, true); }
+      };
+    }
+    return true;
+  },
+};
+onAudio('playing', () => { if (Fails.n) { Fails.n = 0; Fails.last = []; const el = $('#npTech'); if (el?.querySelector('.np-fail')) el.onclick = null; } });
 P.els.forEach((el) => el.addEventListener('error', () => { if (Gapless.next?.el === el) Gapless.cancel(); }));
 /* Every song played past half-way (or four minutes) goes into the play log — the year in review and
    scrobbling (Last.fm, ListenBrainz) are made from it; "now playing" is sent as each song starts. */
