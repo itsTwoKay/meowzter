@@ -80,6 +80,21 @@ async def main():
             await pa.evaluate("cdshelf.P.playList(cdshelf.S.albums[0].tracks, 0)"); await pa.wait_for_timeout(2500)
             await ph.click("#pp"); await pa.wait_for_function("cdshelf.P.audio.paused", timeout=8000)
             check("phone pauses the player", await pa.evaluate("cdshelf.P.audio.paused"))
+            # (v39) the remote's queue, library and controls
+            await ph.click("#tabs [data-v=queue]"); await ph.wait_for_timeout(1500)
+            n0 = await pa.evaluate("cdshelf.P.queue.length")
+            check("remote: queue", await ph.locator("#qList .row").count() == n0 - 1 - await pa.evaluate("cdshelf.P.idx"), await ph.locator("#qList .row").count())
+            if n0 > 2:
+                await ph.locator("#qList .row").first.locator(".nm").click(); await pa.wait_for_function("cdshelf.P.idx === 1", timeout=8000)
+                check("remote: jump in the queue", await pa.evaluate("cdshelf.P.idx") == 1)
+            await ph.click("#tabs [data-v=lib]"); await ph.wait_for_function("document.querySelectorAll('#grid .al').length > 0", timeout=8000)
+            check("remote: library", await ph.locator("#grid .al").count() == await pa.evaluate("cdshelf.S.albums.length"))
+            last = await pa.evaluate("cdshelf.S.albums.at(-1).id")
+            await ph.locator(f"#grid [data-al='{last}']").click(); await ph.wait_for_timeout(500)
+            await ph.locator("#v-album [data-pa='0']").click(); await pa.wait_for_function(f"cdshelf.P.current()?.album_id === '{last}'", timeout=8000)
+            check("remote: play an album", True)
+            await ph.click("#tabs [data-v=now]"); await ph.click("#sh"); await pa.wait_for_function("cdshelf.P.shuffle", timeout=8000)
+            check("remote: shuffle", True)
         # friend: taste match
         fid = await pa.evaluate("cdshelf.Buddies.st?.friends?.[0]?.id")
         if fid:

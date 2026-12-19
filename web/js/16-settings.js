@@ -214,9 +214,9 @@ const Settings = {
       <header><h2>Settings</h2><button class="icon-btn" data-s="close" aria-label="Close">${icon('x')}</button></header>
       <div class="pane">
         <section class="set-sec" id="setAccount"><h3>Account</h3><div id="hubBox"></div></section>
-        <section class="set-sec" id="setFolders"><h3>Music folders</h3><div id="rootRows"></div>
+        ${Local.on ? '<section class="set-sec" id="setFolders"><h3>Your music in this browser</h3><div id="localBox"></div></section>' : `<section class="set-sec" id="setFolders"><h3>Music folders</h3><div id="rootRows"></div>
           <div style="display:flex;gap:8px;margin-top:8px"><button class="bubble ghost" data-s="addroot">Add folder</button><button class="bubble pink" data-s="saveroots">Save and rescan</button><button class="bubble" data-s="rescan">Rescan now</button></div>
-          <p class="err" id="rootErr2"></p></section>
+          <p class="err" id="rootErr2"></p></section>`}
         <section class="set-sec" id="setSpotify"><h3>Spotify</h3><div id="spBox"><p class="muted"><span class="spin-dot"></span> Checking…</p></div></section>
         <section class="set-sec" id="setSlsk"><h3>Soulseek</h3><div id="slBox"><p class="muted"><span class="spin-dot"></span> Checking…</p></div><div id="slPeople"></div>
           <h4 class="set-h4">Right-click menu</h4><div class="ordlist" id="slMenuList">${SlskMenu.layout().map(({ k, on }) => `<div class="ord-i" draggable="true" data-k="${k}"><span class="grip">${icon('drag')}</span><label class="check"><input type="checkbox" ${on ? 'checked' : ''}> ${esc(SlskMenu.ITEMS.find((x) => x[0] === k)[1])}</label></div>`).join('')}</div></section>
@@ -281,7 +281,7 @@ const Settings = {
           <kbd>Q</kbd><span>Queue</span><kbd>Ctrl T · Ctrl W</kbd><span>New tab · close tab</span><kbd>Ctrl Tab</kbd><span>Next tab</span><kbd>Alt ← →</kbd><span>Back · forward</span><kbd>L</kbd><span>Lyrics (full view)</span><kbd>F11 · F</kbd><span>Full screen</span><kbd>V</kbd><span>Equalizer</span><kbd>S</kbd><span>Shuffle</span><kbd>R</kbd><span>Repeat</span><kbd>M</kbd><span>Mute</span><kbd>Esc</kbd><span>Close</span></div></section>
       </div></div></div>`;
     this.renderRoots();
-    Keep.draw();
+    Keep.draw(); Local.draw();
     EqUI.mount($('#eqSetBox'), true); DockBtns.wire($('#dockSetBox'));
     Conns.render();
     HubUI.render();
@@ -321,6 +321,7 @@ const Settings = {
     });
   },
   renderRoots() {
+    if (!$('#rootRows')) return;
     $('#rootRows').innerHTML = this.roots.map((r, i) => `<div class="root-row"><input class="field" data-root="${i}" value="${esc(r)}" placeholder="${esc(S.defaultRoot || 'Folder path')}" aria-label="Music folder ${i + 1}"><button class="icon-btn" data-rmroot="${i}" aria-label="Remove folder">${icon('x')}</button></div>`).join('');
   },
   async onClick(e) {

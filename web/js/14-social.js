@@ -456,7 +456,7 @@ const Devices = {
     return document.documentElement.classList.contains('phone') ? `Phone · ${b}` : `${b} · browser`;
   },
   async start() {
-    if (this.on) return;
+    if (this.on || (WEB && WebLink.guest)) return;
     if (WEB) {
       this.me = localStorage.getItem('mz.webId') || ('w-' + crypto.getRandomValues(new Uint32Array(3)).reduce((s, x) => s + x.toString(36), '').slice(0, 16).padEnd(10, '0'));
       localStorage.setItem('mz.webId', this.me);
@@ -581,15 +581,16 @@ const Devices = {
   },
   // ---- the devices button
   async pick(btn) {
-    await this.refresh();
     const r = (btn || $('#dock-devices') || $('#dock')).getBoundingClientRect();
+    if (WEB && WebLink.guest) return Menu.show(r.left, r.top - 8, [{ label: 'Play on' }, { label: `${this.label()} (here)`, checked: true }, '-', { label: 'Sign in to play from your computer…', act: () => (location.href = '/login?next=' + encodeURIComponent('/app/')) }], { minWidth: 240 });
+    await this.refresh();
     const here = !this.remote, others = [...this.states.entries()];
     Menu.show(r.left, r.top - 8, [
       { label: 'Play on' },
       { label: `${this.label()} (here)`, checked: here, act: () => this.here() },
       ...others.map(([id, s]) => ({ label: `${s.name || 'Device'}${s.playing ? ` — ${s.track?.title || ''}` : ''}`, checked: this.remote?.id === id, act: () => this.moveTo(id) })),
       ...(others.length ? [] : [{ label: WEB ? 'Open Meowzter on another device to see it here' : 'Sign in on your phone or another computer to see it here' }]),
-      ...(WEB && WebLink.devices.filter((d) => d.online).length > 1 ? ['-', { label: 'Music from', sub: WebLink.devices.filter((d) => d.online).map((d) => ({ label: d.name, checked: d.id === WebLink.dev?.id, act: () => WebLink.use(d.id) })) }] : []),
+      ...(WEB && !WebLink.guest ? ['-', { label: 'Music from', sub: [...WebLink.devices.filter((d) => d.online).map((d) => ({ label: d.name, checked: WebLink.mode !== 'local' && d.id === WebLink.dev?.id, act: () => WebLink.use(d.id) })), { label: 'This browser', checked: WebLink.mode === 'local', act: () => WebLink.use('local') }] }] : []),
     ], { minWidth: 240 });
   },
   /** Take the music back here from wherever it's playing. */

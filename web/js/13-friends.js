@@ -610,6 +610,12 @@ const HubUI = {
   host(u) { try { return new URL(u).host; } catch { return u || ''; } },
   async render(el = $('#hubBox')) {
     if (!el) return;
+    if (WEB && Local.on) { // (v39) on its own in the browser
+      el.innerHTML = WebLink.guest ? `<p class="muted set-note">Meowzter is playing music from this browser. Sign in to play the library on your computer from anywhere, and to see your friends.</p><div class="btn-row" style="margin:0"><a class="bubble pink" href="/login?next=%2Fapp%2F">Sign in</a><a class="bubble ghost" href="/signup?next=%2Fapp%2F">Create account</a></div>`
+        : `<p class="muted set-note">Playing music from this browser${WebLink.why === 'off' ? ' while your computer is off' : ''}.</p><div class="btn-row" style="margin:0">${WebLink.devices.some((d) => d.online) ? '<button class="bubble pink" data-hubweb="pc">Play from your computer</button>' : ''}<a class="bubble ghost" href="/account">Account page</a></div>`;
+      el.onclick = (e) => { if (e.target.closest('[data-hubweb=pc]')) { localStorage.removeItem('mz.webDev'); location.reload(); } };
+      return;
+    }
     const s = await this.load() || {};
     if (s.signed_in) {
       const state = s.connected ? 'Connected' : (s.error ? s.error : 'Connecting…');

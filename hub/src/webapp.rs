@@ -6,7 +6,7 @@
 
 use axum::{
     extract::Path,
-    http::{header, StatusCode},
+    http::{header, HeaderMap, StatusCode},
     response::{IntoResponse, Response},
     routing::get,
     Router,
@@ -33,6 +33,7 @@ async fn icon_file(Path(name): Path<String>) -> Response {
 }
 const JS: &str = concat!(
     include_str!("../../web/js/00-web.js"),
+    include_str!("../../web/js/00b-local.js"),
     include_str!("../../web/js/01-core.js"),
     include_str!("../../web/js/02-stage.js"),
     include_str!("../../web/js/03-lyrics.js"),
@@ -73,19 +74,20 @@ const FONTS: &[(&str, &[u8])] = &[
 ];
 
 /// The app's page, told it's the browser version (and how to find its way back to the website).
-fn index() -> Response {
-    let page = INDEX.replacen("<head>", "<head>\n<script>window.__meowzterWeb = true</script>\n<meta name=\"theme-color\" content=\"#0b0b0d\">\n<link rel=\"manifest\" href=\"/app/manifest.webmanifest\">\n<link rel=\"apple-touch-icon\" href=\"/app/apple-touch-icon.png\">\n<meta name=\"apple-mobile-web-app-capable\" content=\"yes\">\n<meta name=\"mobile-web-app-capable\" content=\"yes\">\n<meta name=\"apple-mobile-web-app-status-bar-style\" content=\"black-translucent\">\n<meta name=\"apple-mobile-web-app-title\" content=\"Meowzter\">", 1);
-    ([(header::CONTENT_TYPE, "text/html; charset=utf-8"), (header::CACHE_CONTROL, "no-cache")], page).into_response()
+fn index(h: HeaderMap) -> Response {
+    static PAGE: std::sync::OnceLock<&'static str> = std::sync::OnceLock::new();
+    let page = PAGE.get_or_init(|| Box::leak(INDEX.replacen("<head>", "<head>\n<script>window.__meowzterWeb = true</script>\n<meta name=\"theme-color\" content=\"#0b0b0d\">\n<link rel=\"manifest\" href=\"/app/manifest.webmanifest\">\n<link rel=\"apple-touch-icon\" href=\"/app/apple-touch-icon.png\">\n<meta name=\"apple-mobile-web-app-capable\" content=\"yes\">\n<meta name=\"mobile-web-app-capable\" content=\"yes\">\n<meta name=\"apple-mobile-web-app-status-bar-style\" content=\"black-translucent\">\n<meta name=\"apple-mobile-web-app-title\" content=\"Meowzter\">", 1).into_boxed_str()));
+    super::assets::send(&h, page.as_bytes(), "text/html; charset=utf-8", "no-cache")
 }
-fn text(body: &'static str, mime: &'static str) -> Response {
-    ([(header::CONTENT_TYPE, mime), (header::CACHE_CONTROL, "no-cache")], body).into_response()
+fn text(h: &HeaderMap, body: &'static str, mime: &'static str) -> Response {
+    super::assets::send(h, body.as_bytes(), mime, "no-cache")
 }
-async fn web_file(Path(name): Path<String>) -> Response {
+async fn web_file(Path(name): Path<String>, h: HeaderMap) -> Response {
     if let Some((_, b)) = FONTS.iter().find(|(n, _)| *n == name) {
         return ([(header::CONTENT_TYPE, "font/woff2"), (header::CACHE_CONTROL, "public, max-age=31536000, immutable")], *b).into_response();
     }
     match FILES.iter().find(|(n, _, _)| *n == name) {
-        Some((_, b, m)) => text(b, m),
+        Some((_, b, m)) => text(&h, b, m),
         None => StatusCode::NOT_FOUND.into_response(),
     }
 }
@@ -93,12 +95,12 @@ async fn web_file(Path(name): Path<String>) -> Response {
 pub fn routes() -> Router<Arc<super::Hub>> {
     Router::new()
         .route("/app", get(|| async { axum::response::Redirect::permanent("/app/") }))
-        .route("/app/", get(|| async { index() }))
+        .route("/app/", get(|h: HeaderMap| async move { index(h) }))
         // the service worker, allowed to look after everything under /app/
         .route("/app/sw.js", get(|| async { ([(header::CONTENT_TYPE, "text/javascript; charset=utf-8"), (header::CACHE_CONTROL, "no-cache"), (header::HeaderName::from_static("service-worker-allowed"), "/app/")], SW).into_response() }))
         .route("/app/manifest.webmanifest", get(|| async { ([(header::CONTENT_TYPE, "application/manifest+json"), (header::CACHE_CONTROL, "no-cache")], MANIFEST).into_response() }))
         .route("/app/{icon}", get(icon_file))
-        .route("/app.css", get(|| async { text(CSS, "text/css; charset=utf-8") }))
-        .route("/app.js", get(|| async { text(JS, "text/javascript; charset=utf-8") }))
+        .route("/app.css", get(|h: HeaderMap| async move { text(&h, CSS, "text/css; charset=utf-8") }))
+        .route("/app.js", get(|h: HeaderMap| async move { text(&h, JS, "text/javascript; charset=utf-8") }))
         .route("/web/{*name}", get(web_file))
 }

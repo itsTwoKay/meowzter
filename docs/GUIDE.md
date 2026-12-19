@@ -47,6 +47,11 @@ The desktop app remembers its window size and position.
 - **Autoplay**: Settings → Playback → *When the queue runs out, keep playing music like it*.
 - **Rediscover**: under Smart lists.
 
+**New in 0.39.**
+- **The website on its own**: open the website and press *Listen*. With no account (or with your computer off) it plays music from the device you're on: *Choose a folder*, *Choose songs*, or drop them on the page. Nothing is uploaded; Meowzter reads the tags, covers and lyrics in the browser and keeps your ratings, plays and playlists there. In Chrome and Edge a chosen folder is read where it is (after a visit away, one press of *Allow reading…* lets the browser read it again); other browsers keep a copy. Settings → *Your music in this browser* adds, looks again and removes. Signed in, the devices menu → *Music from* switches between your computer and *This browser*.
+- **The phone remote**: three screens along the bottom. *Playing* (the whole cover, shuffle, repeat, love, seek, volume and what's next), *Queue* (tap a song to jump to it, ⋯ for *Play next* and *Remove*, drag the lines on the right to reorder) and *Library* (your albums, sorted by date added, artist, album or year; open one to play it, shuffle it or add it to the queue), plus *Search*.
+- **When songs won't play**: after three songs in a row that can't be played, Meowzter stops and says why, with *Helper tools* and *Try again*. Settings → Downloads → *Helper tools* → *Test playback from YouTube* shows which step fails.
+
 **New in 0.37.**
 - **Translate lyrics**: *Translate* under the lyrics puts each line's meaning beneath it; the language beside it picks which (and a second one for songs already in yours). *Original only* takes it away.
 - **Library radio**: right-click a song or an album → *Library radio*, or the player bar's radio button. It keeps going from your own music (that artist and ones like them), never the same artist twice in a row; playing anything else stops it.
@@ -135,7 +140,7 @@ The desktop app remembers its window size and position.
 - **Even out loudness** (Settings → Playback): *By album* plays every album at the same loudness (keeping the quiet songs on an album quieter than the loud ones), *By song* evens out every song. ReplayGain tags are used where the files have them; everything else is measured once in the background. Streamed songs are evened out too, from the loudness YouTube measured for them. Each album's menu can turn it on or off for that album alone.
 - **Crossfade** (Settings → Playback): 0–12 seconds between songs. Neighbouring songs on the same album still run straight into each other, so live albums and DJ mixes don't dip.
 - **Smart shuffle** (Settings → Playback, on unless you pick *Plain*): songs you rate higher come up a little more, ones you've never played get a nudge, ones you keep skipping less, and the same artist doesn't play twice in a row.
-- **Phone remote** (Settings → Phone remote → *Show the code*): scan the code with a phone on the same Wi-Fi and it becomes a remote — the cover, play/pause, skip, seek and volume. Nothing to install. It uses its own port (47816), which answers only with the key in the code; *New code* unpairs every phone. (Windows asks once whether to let Meowzter use the network.)
+- **Phone remote** (Settings → Phone remote → *Show the code*): scan the code with a phone on the same Wi-Fi and it becomes a remote: what's playing with every control, the queue, your library and search. Nothing to install (it can go on the home screen). It uses its own port (47816), which answers only with the key in the code; *New code* unpairs every phone. (Windows asks once whether to let Meowzter use the network.)
 - **The lyrics scroll freely**: scroll (or swipe) through them while the song carries on; **Sync lyrics** brings them back to the line being sung.
 - **Shuffle** on the playlist, radio or album that's already playing shuffles what's queued and keeps the song going (it only starts afresh for another list).
 - **Recent searches** (on the Search tab): right-click one to forget it, or *Clear* to forget them all.
@@ -350,7 +355,9 @@ src/identify.rs      identifying songs by sound (Chromaprint fpcalc + AcoustID)
 src/update.rs        updating itself from GitHub releases
 tests/               run_all.sh, the API and browser tests, the stand-in internet (mock.py), test libraries
 web/                 the interface — embedded into the binaries at build time
-web/js/              the app's script in parts (joined in name order and served as one /app.js)
+web/js/              the app's script in parts (joined in name order and served as one /app.js);
+                     00-web.js and 00b-local.js are the browser version (reaching your computer, or on its own)
+web/remote.html      the phone remote's page
 web/case3d.js        the 3D jewel case and the crate: model, glass/disc shaders, glow and glints, mirror floor, spring motion
 web/vendor/          three.js r185 (MIT licence, see THREE-LICENSE.txt)
 web/fonts/           Inter (SIL Open Font License, see INTER-LICENSE.txt)

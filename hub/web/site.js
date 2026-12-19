@@ -25,7 +25,7 @@ function nav() {
   const gh = CFG.repo ? `<a class="nav-gh" href="https://github.com/${esc(CFG.repo)}/releases/latest" rel="noopener">Download</a><a class="nav-gh" href="https://github.com/${esc(CFG.repo)}" rel="noopener" aria-label="Meowzter on GitHub">${ghIcon}</a>` : '';
   $('#nav').innerHTML = gh + (ME
     ? `<a class="solid" href="/app/">Listen</a><a href="/account">${esc(ME.user.username)}</a>`
-    : `<a href="/login">Sign in</a><a class="solid" href="/signup">Create account</a>`);
+    : `<a href="/login">Sign in</a><a class="solid" href="/app/">Listen</a>`); // (v39) no account needed
 }
 function status(el, msg, kind = '') { el.textContent = msg || ''; el.className = 'status' + (kind ? ' ' + kind : ''); }
 /** A form: its submit runs `fn`, shows what went wrong, and keeps the button from being pressed twice. */
@@ -61,7 +61,7 @@ V['/'] = async () => {
     <p class="m-line">Your music. Your friends. Same moment.</p>
     <div class="m-dl">${has ? `<a class="m-btn" href="${esc(dlUrl(OS))}" rel="noopener">${dlIcon}<span>Download for ${BUILDS[OS][0]}</span></a>` : ''}${CFG.repo ? `<a class="m-btn ghost" href="${esc(ghUrl('/releases/latest'))}" rel="noopener">${ghIcon}<span>GitHub</span></a>` : ''}</div>
     ${has ? `<p class="m-small" id="dlMeta">${BUILDS[OS][2]}</p>${CFG.repo ? `<p class="m-small">${others.map((k) => `<a href="${esc(dlUrl(k))}" rel="noopener">${BUILDS[k][0]}</a>`).join(' · ')}</p>` : ''}` : ''}
-    ${ME ? `<p class="m-small"><a href="/app/">Or listen right here, in your browser →</a></p>` : ''}
+    <p class="m-small"><a href="/app/">Or play your music right here, in your browser →</a></p>
   </section>
   <section class="m-shot m-rise"><img src="/img/grid.webp" width="1440" height="900" alt="Meowzter"></section>
   <section class="m-three">
@@ -72,7 +72,7 @@ V['/'] = async () => {
   </section>
   <section class="m-end m-rise">
     <h2>Give your music a nicer home.</h2>
-    <div class="m-dl">${has ? `<a class="m-btn" href="${esc(dlUrl(OS))}" rel="noopener">${dlIcon}<span>Download</span></a>` : ''}${ME ? `<a class="m-btn ghost" href="/app/">Listen in the browser</a>` : `<a class="m-btn ghost" href="/signup">Create account</a>`}</div>
+    <div class="m-dl">${has ? `<a class="m-btn" href="${esc(dlUrl(OS))}" rel="noopener">${dlIcon}<span>Download</span></a>` : ''}<a class="m-btn ghost" href="/app/">Listen in the browser</a></div>
     <p class="m-small">${CFG.repo ? `<a href="${esc(ghUrl())}" rel="noopener">Source</a> · <a href="${esc(ghUrl('/issues'))}" rel="noopener">Report a problem</a> · ` : ''}<a href="/open">Open the app</a></p>
   </section>`;
   // things rise into view as you reach them; the discs follow the pointer a little

@@ -1,5 +1,12 @@
 # What's new in Meowzter
 
+**New in 0.39**
+- **The website works on its own.** Open it and press *Listen*: no account, nothing to install, nothing running on a computer. Choose a folder or some songs (or drop them on the page) and they play from that device; nothing is uploaded. Their tags, covers and lyrics are read in the browser, and ratings, plays, playlists and Year in review are kept there too. Signed in, it plays from your computer when that's on and from the browser when it isn't (*Music from* in the devices menu switches between them).
+- **A lighter website.** It sends the app compressed, and only once: after that the browser keeps it.
+- **A new phone remote.** The whole cover, tinted with its colours; shuffle, repeat, love, seek and volume; the queue (tap to jump, drag to reorder, play next, remove); your library by album with search. It can go on the phone's home screen.
+- **No more skipping loop.** When songs can't be fetched, playback stops after three in a row and says why, with a button to the fix. A song whose file disappeared while Meowzter was open (a drive pulled out) streams instead, and a song that couldn't be found isn't tried again straight away.
+- Settings → Downloads → *Helper tools* → **Test playback from YouTube** checks each step and shows which one fails.
+
 **New in 0.38.1**
 - Opening and closing the library and the queue: the title bar no longer slides off the edge, panels unfold in their own space instead of crossing each other, and the queue's songs show as it opens.
 - With more rows than the width needs, the albums sit together in the middle instead of spread apart.

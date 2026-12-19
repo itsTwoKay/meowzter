@@ -5,7 +5,7 @@ is turned off. Then the two places together: what the computer plays shows in th
 browser's buttons work it, the browser can take the music and hand it back. And the phone layout.
 
 Run by run_all.sh; on its own: python3 tests/test_web.py PROFILE TMPDIR"""
-import json, os, subprocess, sys, time, urllib.request, asyncio
+import glob, json, os, subprocess, sys, time, urllib.request, asyncio
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PROFILE, T = sys.argv[1], sys.argv[2]
 HUB, APP = "http://127.0.0.1:7912", "http://127.0.0.1:7896"
@@ -79,23 +79,37 @@ async def browser():
         check("offline: songs in the browser", n == len(await ph.evaluate("cdshelf.S.albums[0].tracks")), n)
         procs[1].terminate(); procs[1].wait(10); await ph.wait_for_timeout(1500)
         await ph.goto(HUB + "/app/")
-        try: await ph.wait_for_selector("[data-ws=offline]", timeout=45000)
+        # (v39) the computer is off: the app opens by itself, playing what's in this browser (here, what was kept)
+        try: await ph.wait_for_function("window.cdshelf && cdshelf.WebLink.mode === 'local' && cdshelf.S.albums.length > 0", timeout=45000)
         except Exception:
             await ph.screenshot(path=f"{T}/offline-fail.png"); print("screen:", await ph.evaluate("document.querySelector('#webScreen')?.innerText"), await ph.evaluate("window.cdshelf?.WebLink.mode")); raise
-        await ph.click("[data-ws=offline]")
-        await ph.wait_for_function("window.cdshelf && cdshelf.S.albums.length > 0", timeout=20000)
-        check("offline: just what's kept", await ph.evaluate("cdshelf.WebLink.mode") == "offline" and await ph.evaluate("cdshelf.S.albums.length") == 1)
+        check("computer off: opens on its own, with what's kept", await ph.evaluate("cdshelf.WebLink.why") in ("off", "offline") and await ph.evaluate("cdshelf.S.albums.length") == 1)
         await ph.evaluate("cdshelf.P.playList(cdshelf.S.albums[0].tracks, 0)")
         try: await ph.wait_for_function("cdshelf.P.audio.currentTime > 0.5", timeout=15000)
         except Exception: pass
         await ph.evaluate("cdshelf.P.seek(3)"); await ph.wait_for_timeout(800)
-        check("offline: plays and seeks", await ph.evaluate("cdshelf.P.audio.currentTime") > 3)
+        check("computer off: plays and seeks", await ph.evaluate("cdshelf.P.audio.currentTime") > 3)
         await ph.evaluate("cdshelf.P.pause()")
         # and with no internet at all: the app itself opens from the browser
         await ph.context.set_offline(True)
         await ph.goto(HUB + "/app/")
-        await ph.wait_for_selector("[data-ws=offline]", timeout=30000)
+        await ph.wait_for_function("window.cdshelf && cdshelf.WebLink.mode === 'local' && cdshelf.S.albums.length > 0", timeout=30000)
         check("offline: opens with no internet", True)
+        # (v39) a guest: no account, and the app works on its own with songs added to the browser
+        g = await (await b.new_context(viewport={"width": 1200, "height": 800})).new_page()
+        await g.goto(HUB + "/app/")
+        await g.wait_for_function("window.cdshelf && cdshelf.WebLink.mode === 'local'", timeout=30000)
+        check("guest: opens without signing in", await g.evaluate("cdshelf.WebLink.guest") is True and await g.locator("[data-ladd=files]").count() == 1)
+        song = next(glob.iglob(f"{T}/lib/**/*.mp3", recursive=True))
+        async with g.expect_file_chooser() as fc: await g.click("[data-ladd=files]")
+        await (await fc.value).set_files([song])
+        await g.wait_for_function("cdshelf.S.albums.length === 1 && !cdshelf.S.scanning", timeout=20000)
+        await g.evaluate("cdshelf.P.playList(cdshelf.S.albums[0].tracks, 0)")
+        try: await g.wait_for_function("cdshelf.P.audio.currentTime > 0.5", timeout=15000)
+        except Exception: pass
+        check("guest: a song added here plays", await g.evaluate("cdshelf.P.audio.currentTime") > 0.5)
+        await g.reload(); await g.wait_for_function("window.cdshelf && cdshelf.S.albums.length === 1", timeout=30000)
+        check("guest: it's still there next time", True)
         await b.close()
 
 try:

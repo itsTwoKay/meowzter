@@ -34,28 +34,31 @@ const WebLink = {
   },
   // ---- which computer
   async pick(again) {
-    this.screen(again ? 'Reconnecting…' : 'Finding your computer…');
+    this.screen(again ? 'Reconnecting…' : 'Opening Meowzter…');
     let r;
-    try { r = await fetch('/api/acct/devices', { credentials: 'same-origin' }); } catch { return this.retry('Can’t reach Meowzter. Check your connection.'); }
-    if (r.status === 401) { location.href = '/login?next=' + encodeURIComponent('/app/'); return; }
+    // (v39) no connection, or not signed in: Meowzter runs on its own, with the music in this browser
+    try { r = await fetch('/api/acct/devices', { credentials: 'same-origin' }); } catch { return this.goLocal('offline'); }
+    if (r.status === 401) { this.guest = true; document.documentElement.classList.add('guest'); return this.goLocal('guest'); }
+    if (!r.ok) return this.goLocal('offline');
     const { devices = [] } = await r.json().catch(() => ({}));
     this.devices = devices;
     const on = devices.filter((d) => d.online), pref = localStorage.getItem('mz.webDev');
+    if (pref === 'local') return this.goLocal('chosen');
     const d = on.find((x) => x.id === pref) || on[0];
-    if (!d) return this.offline(devices.length > 0);
+    if (!d) return this.goLocal(devices.length ? 'off' : 'none');
     this.dev = d; localStorage.setItem('mz.webDev', d.id);
     this.screen(`Connecting to ${d.name || 'your computer'}…`);
     try { if (localStorage.getItem('mz.forceRelay')) throw new Error('relay asked for'); await this.direct(d); this.mode = 'direct'; } catch (e) {
       console.warn('Meowzter: no direct line, going through the website', e); this.mode = 'relay';
       // (v37) a computer that was just closed still looks online for a little while: check it answers
-      if (!(await this.probe())) return this.offline(true);
+      if (!(await this.probe())) return this.goLocal('off');
     }
     this.screen(null);
     this._ok?.(); this._ok = null;
     document.dispatchEvent(new CustomEvent('mz-link', { detail: { mode: this.mode, dev: d } }));
   },
   /** Choose another of the account's computers (from the devices menu). */
-  async use(id) { localStorage.setItem('mz.webDev', id); try { this.pc?.close(); } catch { /* gone */ } location.reload(); },
+  async use(id) { localStorage.setItem('mz.webDev', id); if (id === 'local' && this.mode === 'local') return; try { this.pc?.close(); } catch { /* gone */ } location.reload(); },
   // ---- the direct line
   async direct(d) {
     const pc = new RTCPeerConnection({ iceServers: [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun.cloudflare.com:3478'] }] });
@@ -95,7 +98,7 @@ const WebLink = {
   // ---- one request from the page (by way of the service worker)
   async handle(req, port) {
     await this.ready;
-    if (this.mode === 'offline') return Keep.answer(req, port);
+    if (this.mode === 'local') return Local.answer(req, port);
     if (this.mode === 'direct' && this.dc?.readyState === 'open') {
       const id = this.next++;
       this.jobs.set(id, { port });
@@ -134,22 +137,18 @@ const WebLink = {
     if (!s) { s = document.createElement('div'); s.id = 'webScreen'; s.className = 'web-screen'; document.body.append(s); }
     s.innerHTML = `<div class="ws-box"><span class="ws-disc" aria-hidden="true"></span><p class="ws-t">${text}</p>${extra}</div>`;
   },
-  retry(msg) { this.screen(msg, `<div class="ws-acts"><button class="bubble pink" data-ws="retry">Try again</button>${Keep.offerBtn()}</div>`); this.wire(); Keep.offerLater(); },
   /** (v37) No computer to reach: play what's kept on this device. */
-  goOffline() {
-    clearTimeout(this._t); this.mode = 'offline'; this.screen(null);
+  goOffline() { return this.goLocal('offline'); },
+  /** (v39) Meowzter on its own: the music added to this browser (and what's kept from your computer).
+      why: guest (not signed in), offline, off (your computer is off), none (no computer yet), chosen. */
+  async goLocal(why) {
+    clearTimeout(this._t); this.mode = 'local'; this.why = why;
+    await Keep.load(); await Local.start();
+    this.screen(null);
     this._ok?.(); this._ok = null;
-    document.dispatchEvent(new CustomEvent('mz-link', { detail: { mode: 'offline' } }));
-    Keep.watchBack();
+    document.dispatchEvent(new CustomEvent('mz-link', { detail: { mode: 'local', why } }));
+    if (why === 'off' || why === 'offline') Keep.watchBack(why);
   },
-  offline(had) {
-    const os = /Mac/.test(navigator.platform) ? 'cdshelf-macos-arm64.zip' : /Linux/.test(navigator.platform) ? 'cdshelf-linux-x64.zip' : 'meowzter-setup-windows-x64.exe';
-    this.screen(had ? 'Open Meowzter on your computer' : 'Your music lives on your computer', `<p class="ws-sub">${had ? 'It plays from there, so it needs to be on. This page connects by itself as soon as it is.' : 'Get Meowzter there and sign in with this account; then this page plays from it, wherever you are.'}</p>
-      <div class="ws-acts">${had ? '' : `<a class="bubble pink" href="${WEB_DL + os}">Download Meowzter</a>`}${Keep.offerBtn()}<a class="bubble ghost" href="/account">Your account</a></div>`);
-    this.wire(); Keep.offerLater();
-    clearTimeout(this._t); this._t = setTimeout(() => this.pick(), 6000);
-  },
-  wire() { document.getElementById('webScreen')?.addEventListener('click', (e) => { if (e.target.closest('[data-ws=retry]')) this.pick(); if (e.target.closest('[data-ws=offline]')) this.goOffline(); }); },
   /** The banner at the top: the app plays your music without a browser tab, and starts with the computer. */
   banner() {
     if (!WEB || localStorage.getItem('mz.noAppBanner') || document.documentElement.classList.contains('phone')) return;
@@ -183,9 +182,9 @@ const Keep = {
   get bytes() { return Object.values(this.meta.sizes).reduce((n, x) => n + x, 0); },
   /** The album menu's line (the browser version only). */
   item(a) {
-    if (!this.ok || !a || a.remote || !a.tracks?.length) return null;
+    if (!this.ok || !a || a.remote || !a.tracks?.length || WebLink.mode === 'local') return null;
     if (this.busy?.id === a.id) return { label: `Keeping on this device… ${this.busy.pct}%`, disabled: true };
-    return this.has(a.id) ? { label: 'Remove from this device', act: () => this.drop(a.id) } : { label: 'Keep on this device', icon: 'dl', disabled: !!this.busy || WebLink.mode === 'offline', act: () => this.keep(a) };
+    return this.has(a.id) ? { label: 'Remove from this device', act: () => this.drop(a.id) } : { label: 'Keep on this device', icon: 'dl', disabled: !!this.busy, act: () => this.keep(a) };
   },
   pill(text, pct) {
     let p = document.getElementById('keepPill');
@@ -244,32 +243,18 @@ const Keep = {
       : '<p class="muted set-note">Nothing yet. Right-click an album (or press and hold) and choose Keep on this device; it then plays here with no connection.</p>';
     box.onclick = (e) => { const b = e.target.closest('[data-keepdrop]'); if (!b) return; b.dataset.keepdrop === '*' ? this.dropAll() : this.drop(b.dataset.keepdrop); };
   },
-  // ---- with no computer to reach
-  offerBtn() { return this.count ? `<button class="bubble ghost" data-ws="offline">Play what's on this device (${this.count})</button>` : ''; },
-  /** The kept list loads a moment after the page does: put the button in if it wasn't there yet. */
-  offerLater() {
-    if (this.count || !this.ok) return;
-    this.load().then(() => { const acts = document.querySelector('#webScreen .ws-acts'); if (this.count && acts && !acts.querySelector('[data-ws=offline]')) acts.insertAdjacentHTML('afterbegin', this.offerBtn()); });
-  },
-  answer(req, port) {
-    const send = (s, body, type = 'application/json') => { const b = new TextEncoder().encode(body).buffer; port.postMessage({ t: 'head', s, h: { 'content-type': type, 'content-length': String(b.byteLength) } }); port.postMessage({ t: 'data', b }, [b]); port.postMessage({ t: 'end' }); };
-    const path = req.u.split('?')[0];
-    if (path === '/api/library') return send(200, JSON.stringify({ tracks: this.meta.tracks, albums: Object.values(this.meta.albums), ratings: {}, plays: {}, skips: {}, last_played: {}, playlists: [], roots: [], thumbs3d: [] }));
-    port.postMessage({ t: 'err', e: 'Offline: only what’s kept on this device', s: 503 });
-  },
-  watchBack() {
-    this.pill('Offline · what’s on this device');
+  watchBack(why) {
+    this.pill(why === 'offline' ? 'Offline · playing from this browser' : 'Your computer is off · playing from this browser');
+    setTimeout(() => { const p = document.getElementById('keepPill'); if (p && !p.querySelector('button')) this.pill(null); }, 8000);
     const look = async () => {
-      try { const r = await fetch('/api/acct/devices', { credentials: 'same-origin' }); const { devices = [] } = await r.json(); if (devices.some((d) => d.online)) { const p = document.getElementById('keepPill'); if (p) { p.innerHTML = 'Your computer is back · <button class="linkish" type="button">Reconnect</button>'; p.querySelector('button').onclick = () => location.reload(); } return; } } catch { /* still offline */ }
-      setTimeout(look, 20000);
+      if (document.hidden) return setTimeout(look, 60000);
+      try { const r = await fetch('/api/acct/devices', { credentials: 'same-origin' }); const { devices = [] } = await r.json(); if (devices.some((d) => d.online)) { WebLink.devices = devices; this.pill('Your computer is on · '); const p = document.getElementById('keepPill'); p.insertAdjacentHTML('beforeend', '<button class="linkish" type="button">Play from it</button>'); p.querySelector('button').onclick = () => { localStorage.removeItem('mz.webDev'); location.reload(); }; return; } } catch { /* still offline */ }
+      setTimeout(look, 60000);
     };
-    setTimeout(look, 20000);
+    setTimeout(look, 30000);
   },
 };
 const keepBytes = (n) => (n >= 1e9 ? `${(n / 1e9).toFixed(1)} GB` : n >= 1e6 ? `${Math.round(n / 1e6)} MB` : `${Math.max(1, Math.round(n / 1e3))} KB`);
-Keep.load();
-WebLink.init();
-if (WEB) WebLink.banner();
 /* (v36) A phone's way around, along the bottom: your music, search, what's playing, friends. */
 {
   const nav = document.createElement('nav'); nav.className = 'phone-nav'; nav.setAttribute('aria-label', 'Go to');

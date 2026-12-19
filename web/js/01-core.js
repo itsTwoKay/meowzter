@@ -2568,6 +2568,17 @@ async function rateTrack(id, n) {
 // ---------------------------------------------------------------- EMPTY / first run
 function renderEmpty(main) {
   const scanning = S.scanning;
+  if (WEB && Local.on) { // (v39) the browser version on its own: your music, from this device
+    main.innerHTML = `<div class="empty local-empty">
+      <div class="empty-art"><div class="disc-face"></div></div>
+      <h2>${scanning ? 'Reading your music…' : 'Your music, right here'}</h2>
+      ${scanning ? '' : `<p class="muted">Choose a folder or some songs, or drop them here. They play from this device; nothing is uploaded.</p>
+      <div class="btn-row"><button class="bubble pink" data-ladd="dir">Choose a folder</button><button class="bubble ghost" data-ladd="files">Choose songs</button></div>
+      ${WebLink.guest ? '<p class="muted small"><a href="/login?next=%2Fapp%2F">Sign in</a> to play the library on your computer instead.</p>' : ''}`}
+    </div>`;
+    main.onclick = (e) => { const k = e.target.closest('[data-ladd]')?.dataset.ladd; if (k === 'dir') Local.pickFolder(); else if (k === 'files') Local.pickFiles(false); };
+    return;
+  }
   main.innerHTML = `<div class="empty">
     <div class="empty-art"><div class="disc-face"></div></div>
     <h2>${scanning ? 'Reading your library…' : 'Music folder'}</h2>

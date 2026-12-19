@@ -186,6 +186,7 @@ const CSS: &str = include_str!("../web/app.css");
 /// The app's script, kept as several files in web/js/ (read in name order) and served as one module.
 const JS: &str = concat!(
     include_str!("../web/js/00-web.js"),
+    include_str!("../web/js/00b-local.js"),
     include_str!("../web/js/01-core.js"),
     include_str!("../web/js/02-stage.js"),
     include_str!("../web/js/03-lyrics.js"),

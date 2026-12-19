@@ -19,6 +19,7 @@
 
 mod db;
 mod mail;
+mod assets;
 mod web;
 mod webapp;
 

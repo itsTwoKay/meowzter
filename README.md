@@ -21,7 +21,7 @@ A music player for the library on your own computer, with synced lyrics, friends
 
 Every version is on the [releases page](https://github.com/itsTwoKay/meowzter/releases). Meowzter updates itself from there.
 
-**No install:** sign in at [meowzter.duckdns.org](https://meowzter.duckdns.org) and press *Listen* to use Meowzter in a browser or on your phone. It plays from your computer, so that needs Meowzter running and signed in to the same account.
+**No install:** open [meowzter.duckdns.org](https://meowzter.duckdns.org) and press *Listen* to use Meowzter in a browser or on your phone, no account needed: choose a folder or some songs and they play right there. Signed in, it plays the library on your computer whenever Meowzter is running there.
 
 On Windows, setup asks whether to install just for you (no admin rights needed) or for everyone, then offers shortcuts and starting with Windows. The setup program isn't code-signed yet, so Windows may say it's from an unknown publisher: choose *More info → Run anyway*.
 
@@ -32,7 +32,7 @@ On Windows, setup asks whether to install just for you (no admin rights needed) 
 - **Friends by username.** See what friends are playing, look through each other's libraries, and play from them.
 - **Listening parties.** Share one link and everyone hears the same song at the same moment.
 - **Playlists together.** Shared playlists that friends edit at the same time, and see each other's changes as they happen.
-- **In your browser and on your phone.** Sign in on the website and the whole app plays from your computer, straight from it to you. Put it on your home screen, and keep albums on the phone for when there's no signal.
+- **In your browser and on your phone.** The website is the whole app: on its own with music from the device you're on, or, signed in, playing from your computer, straight from it to you. Put it on your home screen, and keep albums on the phone for when there's no signal.
 - **Every device in step.** Like Spotify: see what's playing on your other computers, phones and browsers, and move the music between them.
 - **Fills the gaps.** Finds missing songs and covers, and fixes wrong tags with an Mp3tag-style editor and an album auto-tagger.
 - **Made to be yours.** Tabs, smart lists, an equalizer, a phone remote, Last.fm scrobbling, light and dark, and keyboard shortcuts.

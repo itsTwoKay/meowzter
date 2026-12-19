@@ -30,6 +30,9 @@ fn webp(b: &'static [u8]) -> Response {
 fn page() -> Response {
     ([(header::CONTENT_TYPE, "text/html; charset=utf-8"), (header::CACHE_CONTROL, "no-cache")], PAGE).into_response()
 }
+fn asset(h: &axum::http::HeaderMap, body: &'static str, mime: &'static str) -> Response {
+    super::assets::send(h, body.as_bytes(), mime, "no-cache")
+}
 
 pub fn routes() -> Router<Arc<super::Hub>> {
     Router::new()
@@ -42,8 +45,8 @@ pub fn routes() -> Router<Arc<super::Hub>> {
         .route("/reset", get(|| async { page() }))
         .route("/open", get(|| async { page() }))
         .route("/p/{id}", get(|| async { page() }))
-        .route("/site.css", get(|| async { ([(header::CONTENT_TYPE, "text/css; charset=utf-8"), (header::CACHE_CONTROL, "no-cache")], CSS) }))
-        .route("/site.js", get(|| async { ([(header::CONTENT_TYPE, "text/javascript; charset=utf-8"), (header::CACHE_CONTROL, "no-cache")], JS) }))
+        .route("/site.css", get(|h: axum::http::HeaderMap| async move { asset(&h, CSS, "text/css; charset=utf-8") }))
+        .route("/site.js", get(|h: axum::http::HeaderMap| async move { asset(&h, JS, "text/javascript; charset=utf-8") }))
         .route("/img/grid.webp", get(|| async { webp(SHOT_GRID) }))
         .route("/img/album.webp", get(|| async { webp(SHOT_ALBUM) }))
         .route("/img/lyrics.webp", get(|| async { webp(SHOT_LYRICS) }))
