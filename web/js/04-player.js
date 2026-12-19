@@ -542,17 +542,40 @@ const PhoneRemote = {
     clearTimeout(this.t);
     const t = P.current(), m = t ? PlayLog.meta(t) : {};
     const a = t && S.albumById.get(t.album_id);
-    const st = t ? { title: m.title, artist: m.artist, album: m.album, playing: !P.audio.paused, pos: P.audio.currentTime || 0, dur: isFinite(P.audio.duration) ? P.audio.duration : 0, at: Date.now(), vol: Vol.pos, art: a && !a.remote && a.has_art ? coverUrl(a, true) : '' } : { vol: Vol.pos };
+    const st = t ? { id: t.id, albumId: a && !a.remote ? a.id : '', title: m.title, artist: m.artist, album: m.album, playing: !P.audio.paused, pos: P.audio.currentTime || 0, dur: isFinite(P.audio.duration) ? P.audio.duration : 0, at: Date.now(), vol: Vol.pos, art: a && !a.remote && a.has_art ? coverUrl(a, true) : '' } : { vol: Vol.pos };
+    // (v39) the queue (what's next, a good way ahead), shuffle, repeat and love, for the remote's own screens
+    Object.assign(st, { shuffle: !!P.shuffle, repeat: P.repeat, loved: !!t && (S.ratings[t.id] || 0) >= 5, idx: P.idx, qlen: P.queue.length,
+      queue: P.queue.slice(Math.max(0, P.idx), P.idx + 101).map((id, k) => { const x = S.tracks[id], al = x && S.albumById.get(x.album_id); return x ? { i: P.idx + k, id, t: x.title, a: x.artist, al: al && !al.remote && al.has_art ? al.id : '', d: Math.round(x.duration || 0) } : { i: P.idx + k, id, t: '…', a: '' }; }) });
     try {
       const r = await api('/api/remote/sync', { body: st });
       this.active = r.active;
-      for (const c of r.cmds || []) {
-        if (c.cmd === 'toggle') P.toggle(); else if (c.cmd === 'next') P.next(true); else if (c.cmd === 'prev') P.prev();
-        else if (c.cmd === 'seek' && isFinite(+c.v)) P.audio.currentTime = +c.v; else if (c.cmd === 'vol') Vol.set(+c.v);
-      }
+      for (const c of r.cmds || []) this.run(c);
       if ((r.cmds || []).length) { this.t = setTimeout(() => this.tick(), 150); return; }
     } catch { this.active = false; }
     this.t = setTimeout(() => this.tick(), this.active ? 1000 : 3000);
+  },
+  /** What the phone asked for. */
+  run(c) {
+    const ids = (x) => (Array.isArray(x) ? x : []).filter((id) => S.tracks[id]);
+    const albumIds = (id, from = 0) => (S.albumById.get(id)?.tracks || []).filter((x) => S.tracks[x]).slice(Math.max(0, from));
+    switch (c.cmd) {
+      case 'toggle': return P.toggle();
+      case 'next': return P.next(true);
+      case 'prev': return P.prev();
+      case 'seek': if (isFinite(+c.v)) P.audio.currentTime = +c.v; return;
+      case 'vol': return Vol.set(+c.v);
+      case 'jump': if (+c.i >= 0 && +c.i < P.queue.length) P.load(+c.i, true); return;
+      case 'remove': if (+c.i !== P.idx) Q.removeMany([+c.i]); return;
+      case 'move': { const f = +c.from, to = +c.to; if (f === P.idx || to <= P.idx || f < 0 || f >= P.queue.length) return; const [id] = P.queue.splice(f, 1); P.queue.splice(clamp(to, P.idx + 1, P.queue.length), 0, id); P.saveQ(); Drawers.renderQueue(); return; }
+      case 'playAlbum': { const l = albumIds(c.id); if (l.length) { if (c.shuffle && !P.shuffle) P.setShuffle(true); P.playList(l, clamp(+c.from || 0, 0, l.length - 1)); } return; }
+      case 'queueAlbum': { const l = albumIds(c.id); if (l.length) (c.next ? P.playNext(l) : P.enqueue(l)); return; }
+      case 'playTracks': { const l = ids(c.ids); if (l.length) P.playList(l, clamp(+c.from || 0, 0, l.length - 1)); return; }
+      case 'playNext': { const l = ids(c.ids); if (l.length) P.playNext(l); return; }
+      case 'addTracks': { const l = ids(c.ids); if (l.length) P.enqueue(l); return; }
+      case 'shuffle': return P.setShuffle(!P.shuffle);
+      case 'repeat': return P.cycleRepeat();
+      case 'love': { const t = P.current(); if (t && !t.remote) rateTrack(t.id, (S.ratings[t.id] || 0) >= 5 ? 0 : 5).then(() => DockBtns.sync?.()); return; }
+    }
   },
   async show(box) {
     const d = await api('/api/remote/pair').catch(() => null); if (!d) return;

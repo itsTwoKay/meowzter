@@ -71,7 +71,11 @@ async fn listen() {
         .route("/remote", get(page))
         .route("/r/state", get(r_state))
         .route("/r/cmd", post(r_cmd))
-        .route("/r/art", get(r_art));
+        .route("/r/art", get(r_art))
+        .route("/r/cover", get(r_cover))
+        .route("/r/lib", get(r_lib))
+        .route("/r/icon.png", get(r_icon))
+        .route("/r/manifest.json", get(r_manifest));
     let _ = axum::serve(l, r).await;
 }
 
@@ -122,7 +126,8 @@ async fn r_cmd(Query(q): Query<HashMap<String, String>>, Json(c): Json<Value>) -
     if !ok_key(&q) {
         return StatusCode::FORBIDDEN.into_response();
     }
-    let ok = ["toggle", "next", "prev", "seek", "vol", "play"].contains(&c["cmd"].as_str().unwrap_or(""));
+    // (v39) the queue (jump, take out, move, play next), albums and songs from the library, shuffle, repeat, love
+    let ok = ["toggle", "next", "prev", "seek", "vol", "play", "jump", "remove", "move", "playAlbum", "queueAlbum", "playTracks", "playNext", "addTracks", "shuffle", "repeat", "love"].contains(&c["cmd"].as_str().unwrap_or(""));
     if ok {
         let mut l = live().lock();
         l.seen = now();
@@ -159,33 +164,87 @@ async fn r_art(Query(q): Query<HashMap<String, String>>) -> Response {
 async fn page() -> Html<&'static str> {
     Html(PAGE)
 }
-const PAGE: &str = r##"<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#0d0d10"><title>Meowzter remote</title><style>
-*{box-sizing:border-box;margin:0;border-radius:0}body{background:#0d0d10;color:#f2f2f5;font:16px/1.35 system-ui,-apple-system,Segoe UI,sans-serif;min-height:100vh;display:flex;flex-direction:column;padding:max(18px,env(safe-area-inset-top)) 18px 24px}
-#art{width:100%;aspect-ratio:1;background:#1c1c22 center/cover no-repeat;border:1px solid #2a2a33}
-h1{font-size:22px;margin-top:18px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}p{color:#a3a3ad;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-#bar{height:28px;margin-top:16px;position:relative;cursor:pointer}#bar:before{content:"";position:absolute;left:0;right:0;top:13px;height:3px;background:#33333d}
-#fill{position:absolute;left:0;top:13px;height:3px;background:#f2f2f5}.times{display:flex;justify-content:space-between;color:#8a8a95;font-size:13px;font-variant-numeric:tabular-nums}
-.ctl{display:flex;justify-content:space-between;align-items:center;margin:22px 8px}button{background:none;border:0;color:inherit;padding:10px;font:inherit}
-button svg{width:34px;height:34px;fill:currentColor}#pp svg{width:58px;height:58px}input[type=range]{width:100%;accent-color:#f2f2f5;margin-top:6px}
-.off{color:#8a8a95;text-align:center;margin-top:40px}</style></head><body>
-<div id="art"></div><h1 id="t">Nothing playing</h1><p id="a"></p>
-<div id="bar"><div id="fill"></div></div><div class="times"><span id="c">0:00</span><span id="d">0:00</span></div>
-<div class="ctl"><button id="prev" aria-label="Previous"><svg viewBox="0 0 24 24"><path d="M6 6h2v12H6zM9.5 12 18 6v12z"/></svg></button>
-<button id="pp" aria-label="Play or pause"><svg viewBox="0 0 24 24" id="ppi"><path d="M8 5v14l11-7z"/></svg></button>
-<button id="next" aria-label="Next"><svg viewBox="0 0 24 24"><path d="M16 6h2v12h-2zM6 18l8.5-6L6 6z"/></svg></button></div>
-<input type="range" id="vol" min="0" max="100" aria-label="Volume"><p class="off" id="off" hidden>Meowzter isn't answering — is it open?</p>
-<script>
-const k=new URLSearchParams(location.search).get('k'),$=s=>document.getElementById(s);let st={},artKey='',dragging=false;
-const fmt=s=>{s=Math.max(0,s|0);return (s/60|0)+':'+String(s%60).padStart(2,'0')};
-const cmd=(cmd,v)=>fetch('/r/cmd?k='+k,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({cmd,v})}).then(()=>setTimeout(poll,350));
-async function poll(){try{const r=await fetch('/r/state?k='+k);if(!r.ok)throw 0;st=await r.json();$('off').hidden=true;draw()}catch{$('off').hidden=false}}
-function draw(){$('t').textContent=st.title||'Nothing playing';$('a').textContent=[st.artist,st.album].filter(Boolean).join(' — ');
-const pos=(st.pos||0)+(st.playing&&st.at?(Date.now()-st.at)/1000:0);$('fill').style.width=(st.dur?Math.min(100,pos/st.dur*100):0)+'%';$('c').textContent=fmt(pos);$('d').textContent=fmt(st.dur||0);
-$('ppi').innerHTML=st.playing?'<path d="M7 5h4v14H7zM13 5h4v14h-4z"/>':'<path d="M8 5v14l11-7z"/>';if(!dragging&&st.vol!=null)$('vol').value=Math.round(st.vol*100);
-const ak=(st.art||'')+'|'+(st.title||'');if(ak!==artKey){artKey=ak;$('art').style.backgroundImage=st.art?'url(/r/art?k='+k+'&t='+encodeURIComponent(ak)+')':''}}
-$('pp').onclick=()=>{st.playing=!st.playing;draw();cmd('toggle')};$('next').onclick=()=>cmd('next');$('prev').onclick=()=>cmd('prev');
-$('bar').onclick=e=>{if(!st.dur)return;const r=$('bar').getBoundingClientRect();cmd('seek',(e.clientX-r.left)/r.width*st.dur)};
-$('vol').oninput=()=>{dragging=true;cmd('vol',$('vol').value/100)};$('vol').onchange=()=>{dragging=false};
-poll();setInterval(poll,1000);setInterval(draw,250);
-</script></body></html>"##;
+const PAGE: &str = include_str!("../web/remote.html");
+
+/// Ask the main app (it answers only this computer) for something, as bytes.
+async fn from_main(path: String, limit: u64) -> Option<(String, Vec<u8>)> {
+    let url = format!("http://127.0.0.1:{}{path}", MAIN_PORT.load(Ordering::Relaxed));
+    tokio::task::spawn_blocking(move || -> Option<(String, Vec<u8>)> {
+        let mut r = ureq::get(&url).call().ok()?;
+        let ct = r.headers().get("content-type").and_then(|v| v.to_str().ok()).unwrap_or("application/octet-stream").to_string();
+        Some((ct, r.body_mut().with_config().limit(limit).read_to_vec().ok()?))
+    })
+    .await
+    .ok()
+    .flatten()
+}
+/// (v39) An album's cover (small), for the library and queue on the phone.
+async fn r_cover(Query(q): Query<HashMap<String, String>>) -> Response {
+    if !ok_key(&q) {
+        return StatusCode::FORBIDDEN.into_response();
+    }
+    let id: String = q.get("id").cloned().unwrap_or_default().chars().filter(|c| c.is_ascii_alphanumeric() || *c == '-' || *c == '_').collect();
+    if id.is_empty() {
+        return StatusCode::NOT_FOUND.into_response();
+    }
+    // big=1: the whole cover, for what's playing
+    let size = if q.get("big").is_some_and(|v| v == "1") { "" } else { "?size=thumb" };
+    match from_main(format!("/api/cover/{id}{size}"), 16 * 1024 * 1024).await {
+        Some((ct, b)) if ct.starts_with("image/") => ([(header::CONTENT_TYPE, ct), (header::CACHE_CONTROL, "public, max-age=86400".into())], b).into_response(),
+        _ => StatusCode::NOT_FOUND.into_response(),
+    }
+}
+/// (v39) The library, slimmed for a phone: albums (with their songs in order) and each song's name,
+/// artist and length. Made again at most every half a minute.
+async fn r_lib(Query(q): Query<HashMap<String, String>>) -> Response {
+    if !ok_key(&q) {
+        return StatusCode::FORBIDDEN.into_response();
+    }
+    static CACHE: OnceLock<Mutex<(u64, Vec<u8>)>> = OnceLock::new();
+    let c = CACHE.get_or_init(|| Mutex::new((0, vec![])));
+    {
+        let g = c.lock();
+        if now() < g.0 + 30 && !g.1.is_empty() {
+            return ([(header::CONTENT_TYPE, "application/json")], g.1.clone()).into_response();
+        }
+    }
+    let Some((_, body)) = from_main("/api/library".into(), 512 * 1024 * 1024).await else { return StatusCode::BAD_GATEWAY.into_response() };
+    let out = tokio::task::spawn_blocking(move || -> Option<Vec<u8>> {
+        let v: Value = serde_json::from_slice(&body).ok()?;
+        let tracks = v["tracks"].as_object()?;
+        let mut ts = serde_json::Map::new();
+        let albums: Vec<Value> = v["albums"]
+            .as_array()?
+            .iter()
+            .map(|a| {
+                let ids: Vec<Value> = a["tracks"].as_array().cloned().unwrap_or_default();
+                for id in &ids {
+                    if let Some(t) = id.as_str().and_then(|k| tracks.get(k)) {
+                        ts.insert(id.as_str().unwrap_or_default().to_string(), json!([t["title"], t["artist"], t["duration"].as_f64().unwrap_or(0.0).round(), t["track"]]));
+                    }
+                }
+                json!({ "id": a["id"], "t": a["title"], "a": a["artist"], "y": a["year"], "art": a["has_art"], "add": a["added"], "s": ids, "off": a["off"] })
+            })
+            .collect();
+        serde_json::to_vec(&json!({ "albums": albums, "tracks": ts })).ok()
+    })
+    .await
+    .ok()
+    .flatten();
+    match out {
+        Some(b) => {
+            *c.lock() = (now(), b.clone());
+            ([(header::CONTENT_TYPE, "application/json")], b).into_response()
+        }
+        None => StatusCode::BAD_GATEWAY.into_response(),
+    }
+}
+/// (v39) So the remote can sit on the phone's home screen like an app.
+async fn r_manifest(Query(q): Query<HashMap<String, String>>) -> Response {
+    let k = q.get("k").cloned().unwrap_or_default();
+    let m = json!({ "name": "Meowzter remote", "short_name": "Meowzter", "start_url": format!("/remote?k={k}"), "display": "standalone", "background_color": "#0d0d10", "theme_color": "#0d0d10", "icons": [{ "src": "/r/icon.png", "sizes": "192x192", "type": "image/png" }] });
+    ([(header::CONTENT_TYPE, "application/manifest+json")], m.to_string()).into_response()
+}
+async fn r_icon() -> Response {
+    ([(header::CONTENT_TYPE, "image/png"), (header::CACHE_CONTROL, "public, max-age=604800")], &include_bytes!("../hub/web/icon-192.png")[..]).into_response()
+}
