@@ -41,6 +41,9 @@ jobs:
             asset: cdshelf-macos-arm64.zip
           - os: ubuntu-22.04
             asset: cdshelf-linux-x64.zip
+          # (v39) a Raspberry Pi (64-bit) or other ARM machine, mostly as a home server
+          - os: ubuntu-22.04-arm
+            asset: cdshelf-linux-arm64.zip
     runs-on: ${{ matrix.os }}
     env:
       CDSHELF_UPDATE_REPO: ${{ github.repository }}
@@ -74,7 +77,7 @@ jobs:
           curl -sf http://127.0.0.1:7790/api/downloads > /dev/null
           kill $SMOKE 2>/dev/null || true  # (v33) gone before the full tests, which look for a Meowzter on 7790
       - name: Full test suite (Linux)
-        if: runner.os == 'Linux'
+        if: runner.os == 'Linux' && runner.arch == 'X64'
         run: |
           sudo apt-get install -y ffmpeg
           pip install playwright && python -m playwright install --with-deps chromium

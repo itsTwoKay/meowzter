@@ -31,12 +31,15 @@ fn installed() -> bool {
     cfg!(windows) && std::env::current_exe().ok().and_then(|e| e.parent().map(|d| d.join("unins000.exe").exists())).unwrap_or(false)
 }
 fn asset_name() -> &'static str {
-    if installed() {
+    // (v39) the home server swaps its own program file, even where the setup program put it
+    if installed() && !super::homeserver::on() {
         SETUP
     } else if cfg!(windows) {
         "cdshelf-windows-x64.zip"
     } else if cfg!(target_os = "macos") {
         "cdshelf-macos-arm64.zip"
+    } else if cfg!(target_arch = "aarch64") {
+        "cdshelf-linux-arm64.zip"
     } else {
         "cdshelf-linux-x64.zip"
     }
@@ -69,7 +72,7 @@ fn apply() -> Result<Value> {
     let url = asset["browser_download_url"].as_str().ok_or_else(|| anyhow!("No download link"))?;
     let mut r = ureq::get(url).header("User-Agent", "CDShelf").call()?;
     let bytes = r.body_mut().with_config().limit(400 * 1024 * 1024).read_to_vec()?;
-    if installed() {
+    if installed() && !super::homeserver::on() {
         return run_setup(&bytes, &v);
     }
     let mut z = zip::ZipArchive::new(std::io::Cursor::new(bytes))?;
@@ -129,6 +132,15 @@ fn run_setup(bytes: &[u8], v: &Value) -> Result<Value> {
     }
     cmd.spawn().map_err(|e| anyhow!("Couldn't start the setup program: {e}"))?;
     Ok(json!({ "updated": ["Meowzter"], "to": v["tag_name"], "installer": true }))
+}
+/// (v39) For the home server: a newer release put in place, if there is one (its tag).
+pub fn server_update() -> Result<Option<String>> {
+    let c = check()?;
+    if !c["available"].as_bool().unwrap_or(false) {
+        return Ok(None);
+    }
+    let done = apply()?;
+    Ok(Some(done["to"].as_str().unwrap_or("the latest version").to_string()))
 }
 async fn blocking(f: fn() -> Result<Value>) -> Response {
     match tokio::task::spawn_blocking(f).await {

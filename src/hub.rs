@@ -482,6 +482,19 @@ pub async fn sign_in_with(url: &str, login: &str, password: &str) -> Result<(), 
     let v: Value = serde_json::from_slice(&b).unwrap_or(Value::Null);
     Err(v["error"].as_str().unwrap_or("Couldn't sign in").to_string())
 }
+/// (v39) Sign in with a one-time code from the website (the home server, which has no window).
+pub async fn link_with(url: &str, code: &str) -> Result<String, String> {
+    let resp = sign_in(url.to_string(), "/api/dev/link", json!({ "code": code })).await;
+    if resp.status().is_success() {
+        return Ok(h().map(|hl| hl.saved.lock().username.clone()).unwrap_or_default());
+    }
+    let b = axum::body::to_bytes(resp.into_body(), 64 * 1024).await.unwrap_or_default();
+    let v: Value = serde_json::from_slice(&b).unwrap_or(Value::Null);
+    Err(v["error"].as_str().unwrap_or("That code didn't work").to_string())
+}
+pub fn computer_name_pub() -> String {
+    computer_name()
+}
 #[derive(Deserialize)]
 struct LoginReq {
     url: String,

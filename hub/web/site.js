@@ -175,6 +175,7 @@ V['/account'] = async () => {
       ${ME.incoming.length ? `<h2 style="margin-top:20px">Asking to be friends</h2>${ME.incoming.map((r) => `<div class="row"><span class="grow">${esc(r.username)}</span><span class="muted">answer in Meowzter</span></div>`).join('')}` : ''}
       ${ME.outgoing.length ? `<h2 style="margin-top:20px">Waiting on</h2>${ME.outgoing.map((r) => `<div class="row"><span class="grow">${esc(r.username)}</span></div>`).join('')}` : ''}
     </div>
+    <div class="box wide hs"><div><b>Home server</b><div class="muted">Keep your library playing with your own computer off: run Meowzter with no window on an always-on machine at home (an old laptop, a Raspberry Pi). The website plays from it like any of your computers.</div><div id="hsOut"></div></div><button class="btn" id="hsCode">Get a code</button></div>
     <div class="box"><h2>Computers</h2>
       ${ME.devices.length ? ME.devices.map((d) => `<div class="row"><span class="dot ${d.online ? 'on' : ''}"></span><span class="grow">${esc(d.name)}</span><span class="muted">${d.online ? 'online' : ago(d.seen)}</span><button class="link-btn" data-rm="${esc(d.id)}">Sign out</button></div>`).join('') : '<div class="muted">None signed in yet.</div>'}
     </div>
@@ -192,6 +193,17 @@ V['/account'] = async () => {
     <div class="box wide"><button class="btn" id="out">Sign out</button><button class="link-btn" id="del">Delete account</button></div>
   </div>`;
   const ems = $('#ems');
+  // (v39) a one-time code (10 minutes) and what to run with it
+  $('#hsCode').onclick = async () => {
+    const out = $('#hsOut');
+    try {
+      const { code } = await api('/api/link?short=1', { method: 'POST' }), o = location.origin;
+      out.innerHTML = `<p class="hs-code">${esc(code)}</p><p class="muted">Works once, for 10 minutes.</p>
+        <p><b>Linux or Raspberry Pi, macOS</b></p><pre>curl -fsSL ${esc(o)}/install.sh | sh -s -- ${esc(code)}</pre>
+        <p><b>Windows</b>, after installing Meowzter</p><pre>"%LOCALAPPDATA%\\Programs\\Meowzter\\cdshelf.exe" --server --link ${esc(code)} --install-service</pre>
+        <p><b>Already have Meowzter there</b></p><pre>cdshelf --server --link ${esc(code)} --install-service</pre>`;
+    } catch (e) { out.innerHTML = `<p class="status err">${esc(e.message)}</p>`; }
+  };
   view.querySelectorAll('[data-rm]').forEach((b) => b.onclick = async () => { await api('/api/devices/' + encodeURIComponent(b.dataset.rm), { method: 'DELETE' }); V['/account'](); });
   $('#resend')?.addEventListener('click', async () => { try { await api('/api/verify/send', { method: 'POST' }); status(ems, 'Sent. Check your inbox.', 'ok'); } catch (e) { status(ems, e.message, 'err'); } });
   $('#emf').addEventListener('submit', async (e) => { e.preventDefault(); try { await api('/api/email', { body: { email: e.target.email.value } }); V['/account'](); } catch (err) { status(ems, err.message, 'err'); } });

@@ -238,3 +238,7 @@ body.is-home .top { background: transparent; }
 .m-hero::after { content: ""; position: absolute; inset: auto 0 0 0; height: 62%; background: linear-gradient(transparent, var(--bg) 38%); pointer-events: none; }
 .m-word, .m-line, .m-dl, .m-small { z-index: 2; position: relative; }
 @media (max-width: 760px) { .m-cd { width: 58vw; height: 58vw; margin: 0 -6vw; } .m-discs { top: -14vw; width: 260vw; } .m-cd:nth-child(odd) { margin-top: 10vw; } .m-cd:nth-child(3) { margin-top: 18vw; } }
+/* (v39) home server box on the account page */
+.hs #hsOut .hs-code { font: 700 28px/1.2 ui-monospace, Menlo, Consolas, monospace; letter-spacing: .12em; margin: 14px 0 2px; }
+.hs #hsOut pre { white-space: pre-wrap; word-break: break-all; background: rgba(127, 127, 127, .12); padding: 10px 12px; font: 13px/1.4 ui-monospace, Menlo, Consolas, monospace; margin: 4px 0 10px; user-select: all; }
+.hs #hsOut b { font-size: 13.5px; }

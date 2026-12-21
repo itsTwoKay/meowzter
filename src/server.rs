@@ -51,6 +51,8 @@ mod hub;
 mod hubsetup;
 #[path = "weblink.rs"]
 mod weblink;
+#[path = "homeserver.rs"]
+pub mod homeserver;
 
 #[derive(Deserialize, Default)]
 struct LoudQ {
@@ -807,6 +809,7 @@ async fn cover(State(app): S, AxPath(id): AxPath<String>, Query(q): Query<CoverQ
 }
 
 async fn stream(State(app): S, AxPath(id): AxPath<String>, req: Request) -> Response {
+    homeserver::touch();
     let Some(p) = app.lib.read().tracks.get(&id).map(|t| t.path.clone()) else {
         return StatusCode::NOT_FOUND.into_response();
     };
@@ -1483,6 +1486,10 @@ pub struct Options {
     pub roots: Vec<String>,
     pub port: u16,
     pub open_browser: bool,
+    /// (v39) running as a home server (no window)
+    pub server: bool,
+    /// everything it was started with (the home server starts itself again with them after an update)
+    pub args: Vec<String>,
 }
 
 /// Where settings, ratings, playlists and caches live: %APPDATA%\CDShelf on Windows,
@@ -1500,14 +1507,27 @@ pub fn data_dir() -> PathBuf {
 
 /// Parse `[MUSIC_DIR...] [--port N] [--no-open]`. Returns None after printing help.
 pub fn parse_args(args: impl Iterator<Item = String>, default_port: u16) -> Option<Options> {
-    let mut o = Options { roots: vec![], port: default_port, open_browser: true };
-    let mut it = args;
+    let all: Vec<String> = args.collect();
+    let mut o = Options { roots: vec![], port: default_port, open_browser: true, server: false, args: all.clone() };
+    let mut it = all.into_iter();
     while let Some(a) = it.next() {
         match a.as_str() {
             "--port" => o.port = it.next().and_then(|p| p.parse().ok()).unwrap_or(o.port),
             "--no-open" => o.open_browser = false,
+            // (v39) the home server: no window, signs in with a code, starts with the machine
+            "--server" | "--headless" => {
+                o.server = true;
+                o.open_browser = false;
+            }
+            "--link" | "--hub" => {
+                it.next();
+            }
             "-h" | "--help" => {
                 println!("cdshelf [MUSIC_DIR...] [--port 7777] [--no-open]");
+                println!("cdshelf --server [MUSIC_DIR...] [--link CODE] [--install-service | --uninstall-service]");
+                println!("  --server            run with no window, as a home server the website can play from");
+                println!("  --link CODE         sign in with a code from the website (Account → Home server)");
+                println!("  --install-service   start it with this computer, and again if it stops");
                 return None;
             }
             p if p.starts_with("--") => {}
@@ -1519,7 +1539,7 @@ pub fn parse_args(args: impl Iterator<Item = String>, default_port: u16) -> Opti
 
 /// Run the server until the process ends. `ready` receives the URL once it is listening.
 pub async fn run(opts: Options, ready: Option<std::sync::mpsc::Sender<String>>) {
-    let Options { roots: cli_roots, mut port, open_browser } = opts;
+    let Options { roots: cli_roots, mut port, open_browser, server, args } = opts;
     let data_dir = data_dir();
     let mut store = Store::open(data_dir.clone());
     for r in cli_roots {
@@ -1633,6 +1653,9 @@ pub async fn run(opts: Options, ready: Option<std::sync::mpsc::Sender<String>>) 
     };
     remote::start(port);
     watch_folders(app.clone(), tokio::runtime::Handle::current());
+    if server {
+        tokio::spawn(homeserver::start(args));
+    }
     let url = format!("http://127.0.0.1:{port}");
     println!("\n  Meowzter running at {url}");
     println!("  data: {}", data_dir.display());

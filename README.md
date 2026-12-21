@@ -33,6 +33,7 @@ On Windows, setup asks whether to install just for you (no admin rights needed) 
 - **Listening parties.** Share one link and everyone hears the same song at the same moment.
 - **Playlists together.** Shared playlists that friends edit at the same time, and see each other's changes as they happen.
 - **In your browser and on your phone.** The website is the whole app: on its own with music from the device you're on, or, signed in, playing from your computer, straight from it to you. Put it on your home screen, and keep albums on the phone for when there's no signal.
+- **A home server.** Run it with no window on an old laptop or a Raspberry Pi and your library plays from the website with your computer off. One line to install; it starts with the machine and updates itself.
 - **Every device in step.** Like Spotify: see what's playing on your other computers, phones and browsers, and move the music between them.
 - **Fills the gaps.** Finds missing songs and covers, and fixes wrong tags with an Mp3tag-style editor and an album auto-tagger.
 - **Made to be yours.** Tabs, smart lists, an equalizer, a phone remote, Last.fm scrobbling, light and dark, and keyboard shortcuts.

@@ -270,9 +270,21 @@ fn one_time(hub: &Hub, user: i64, kind: &str, secs: i64) -> String {
     let _ = hub.db.lock().execute("INSERT INTO tokens (hash, user, kind, expires) VALUES (?, ?, ?, ?)", params![hash(&tok), user, kind, now() + secs]);
     tok
 }
+/// (v39) A code short enough to type on a machine with no screen: 8 letters and digits that can't be
+/// mistaken for each other (shown as K7QF-M2XD; any case, with or without the dash).
+fn short_code() -> String {
+    const A: &[u8] = b"ABCDEFGHJKMNPQRSTUVWXYZ23456789";
+    let mut b = [0u8; 8];
+    let _ = getrandom::getrandom(&mut b);
+    b.iter().map(|x| A[*x as usize % A.len()] as char).collect()
+}
+fn norm_code(tok: &str) -> String {
+    let t: String = tok.trim().chars().filter(|c| *c != '-' && !c.is_whitespace()).collect();
+    if t.len() == 8 && t.chars().all(|c| c.is_ascii_alphanumeric()) { t.to_ascii_uppercase() } else { tok.trim().to_string() }
+}
 fn use_one_time(hub: &Hub, tok: &str, kind: &str) -> Option<i64> {
     let c = hub.db.lock();
-    let hh = hash(tok.trim());
+    let hh = hash(&norm_code(tok));
     let user: Option<i64> = c.query_row("SELECT user FROM tokens WHERE hash = ? AND kind = ? AND expires >= ?", params![hh, kind, now()], |r| r.get(0)).optional().ok().flatten();
     if user.is_some() {
         let _ = c.execute("DELETE FROM tokens WHERE hash = ?", [hh]);
@@ -502,10 +514,15 @@ async fn delete_me(State(hub): S, h: HeaderMap, Json(r): Json<Value>) -> Respons
     ([(header::SET_COOKIE, cookie(&hub, "", 0))], Json(json!({ "ok": true }))).into_response()
 }
 /// A one-time code that signs your Meowzter in to this account (the website hands it over).
-async fn link_code(State(hub): S, h: HeaderMap) -> Response {
+async fn link_code(State(hub): S, h: HeaderMap, Query(q): Query<std::collections::HashMap<String, String>>) -> Response {
     let Some((uid, kind, _)) = session(&hub, &h) else { return unauthorized() };
     if kind != "web" {
         return unauthorized();
+    }
+    if q.contains_key("short") {
+        let code = short_code();
+        let _ = hub.db.lock().execute("INSERT INTO tokens (hash, user, kind, expires) VALUES (?, ?, ?, ?)", params![hash(&code), uid, "link", now() + 600]);
+        return Json(json!({ "code": format!("{}-{}", &code[..4], &code[4..]) })).into_response();
     }
     Json(json!({ "code": one_time(&hub, uid, "link", 600) })).into_response()
 }
@@ -549,7 +566,7 @@ async fn dev_link(State(hub): S, ConnectInfo(peer): ConnectInfo<SocketAddr>, h: 
         return fail(StatusCode::TOO_MANY_REQUESTS, "Too many tries");
     }
     let Some(uid) = use_one_time(&hub, r["code"].as_str().unwrap_or_default(), "link") else {
-        return bad("That sign-in link has run out. Open Meowzter from the website again.");
+        return bad("That code has run out or was used already. Get a new one from the website.");
     };
     let name = db::user(&hub.db.lock(), uid).map(|u| u.username).unwrap_or_default();
     Json(json!({ "token": new_session(&hub, uid, "app"), "username": name })).into_response()

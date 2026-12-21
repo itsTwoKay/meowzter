@@ -49,6 +49,7 @@ The desktop app remembers its window size and position.
 
 **New in 0.39.**
 - **The website on its own**: open the website and press *Listen*. With no account (or with your computer off) it plays music from the device you're on: *Choose a folder*, *Choose songs*, or drop them on the page. Nothing is uploaded; Meowzter reads the tags, covers and lyrics in the browser and keeps your ratings, plays and playlists there. In Chrome and Edge a chosen folder is read where it is (after a visit away, one press of *Allow reading…* lets the browser read it again); other browsers keep a copy. Settings → *Your music in this browser* adds, looks again and removes. Signed in, the devices menu → *Music from* switches between your computer and *This browser*.
+- **A home server**: to keep your library playing with your own computer off, run Meowzter with no window on an always-on machine at home. On the website: Account → *Home server* → *Get a code*. On a Linux machine or a Raspberry Pi (64-bit), or a Mac, paste the line it shows (`curl -fsSL …/install.sh | sh -s -- CODE`): it downloads Meowzter, signs it in and starts it with the machine. On Windows, with Meowzter installed: `cdshelf.exe --server --link CODE --install-service`. Its music folder is `~/Music` unless you name another (`cdshelf --server /mnt/music …`); change them from the website (Settings → Music folders, while playing from it). It updates itself when nothing has played for half an hour. `cdshelf --uninstall-service` stops it starting with the machine. A laptop used this way needs its sleep turned off.
 - **The phone remote**: three screens along the bottom. *Playing* (the whole cover, shuffle, repeat, love, seek, volume and what's next), *Queue* (tap a song to jump to it, ⋯ for *Play next* and *Remove*, drag the lines on the right to reorder) and *Library* (your albums, sorted by date added, artist, album or year; open one to play it, shuffle it or add it to the queue), plus *Search*.
 - **When songs won't play**: after three songs in a row that can't be played, Meowzter stops and says why, with *Helper tools* and *Try again*. Settings → Downloads → *Helper tools* → *Test playback from YouTube* shows which step fails.
 
@@ -351,6 +352,7 @@ src/db.rs            cdshelf.db (SQLite): the scan cache, the play log, the year
 src/seal.rs          end-to-end encryption between friends (X25519, ChaCha20-Poly1305 frames)
 src/scrobble.rs      the play log's API and scrobbling (Last.fm, ListenBrainz)
 src/remote.rs        the phone remote (its page, its port, the QR code)
+src/homeserver.rs    --server: no window, signing in with a code, starting with the machine, updating itself
 src/identify.rs      identifying songs by sound (Chromaprint fpcalc + AcoustID)
 src/update.rs        updating itself from GitHub releases
 tests/               run_all.sh, the API and browser tests, the stand-in internet (mock.py), test libraries
@@ -358,6 +360,7 @@ web/                 the interface — embedded into the binaries at build time
 web/js/              the app's script in parts (joined in name order and served as one /app.js);
                      00-web.js and 00b-local.js are the browser version (reaching your computer, or on its own)
 web/remote.html      the phone remote's page
+hub/web/install.sh   the home server's installer (the Hub fills in its address and the repository)
 web/case3d.js        the 3D jewel case and the crate: model, glass/disc shaders, glow and glints, mirror floor, spring motion
 web/vendor/          three.js r185 (MIT licence, see THREE-LICENSE.txt)
 web/fonts/           Inter (SIL Open Font License, see INTER-LICENSE.txt)
